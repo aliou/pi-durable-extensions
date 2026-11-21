@@ -272,6 +272,25 @@ describe("InheritedInstructions", () => {
     await harness.close(context);
   });
 
+  it("escapes path attributes without changing instruction contents", async () => {
+    makeTree({ '/repo/a&b"c<d.md': "Keep <tags> & quotes" });
+    const { conversation, harness } = await openHarness(
+      "/repo",
+      createInheritedInstructionsExtension({
+        extraFiles: [{ path: 'a&b"c<d.md' }],
+      }),
+    );
+    await submit(conversation, "hi");
+
+    const sections = await systemSections(conversation);
+    const instructions = sections.find(
+      ([key]) => key === "project_instructions",
+    )?.[1];
+    expect(instructions).toContain('path="/repo/a&amp;b&quot;c&lt;d.md"');
+    expect(instructions).toContain("Keep <tags> & quotes");
+    await harness.close(context);
+  });
+
   it("respects custom candidates and header", async () => {
     makeTree({ "/repo/NOTES.md": "note rules" });
     const { conversation, harness } = await openHarness(

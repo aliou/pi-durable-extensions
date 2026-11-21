@@ -40,6 +40,13 @@ export type InheritedInstructionsOptions = {
   extraFiles?: readonly ExtraFile[];
 };
 
+function escapeXmlAttribute(text: string): string {
+  return text
+    .replaceAll("&", "&amp;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("<", "&lt;");
+}
+
 function renderProjectContext(
   header: string,
   files: readonly ContextFile[],
@@ -48,7 +55,7 @@ function renderProjectContext(
     header,
     ...files.map(
       ({ path, content }) =>
-        `<project_instructions path="${path}">\n${content}\n</project_instructions>`,
+        `<project_instructions path="${escapeXmlAttribute(path)}">\n${content}\n</project_instructions>`,
     ),
   ]
     .filter((part) => part !== "")
