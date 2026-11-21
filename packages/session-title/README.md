@@ -37,7 +37,7 @@ The document must exist before attaching a watch. Scheduling creates it. Hosts t
 - `SessionTitleState` contains `{ title: string | null, activeTaskId: TaskId | null }`.
 - The title stays visible while a replacement is generated. Only the active task may change it.
 - A background task owns a separate naming conversation with one embedded-transcript user message and only the `set_title` tool.
-- The transcript includes recent user and assistant text in chronological order, selected backward within an 8,000-character budget and a 100-entry window. XML metacharacters are escaped. Tool output, thinking, and non-text content are excluded.
+- The transcript includes the opening user request and recent user and assistant text from the same run in chronological order, within a combined 8,000-character source budget. Opening and recent windows each contain at most 100 entries. XML metacharacters are escaped. Tool output, thinking, and non-text content are excluded.
 - Titles contain non-whitespace text and at most 80 characters after trimming.
 - The extension submits one naming request with a stable task-derived request ID. It uses the host's generation defaults and does not choose fallback models.
 - Failures preserve the title and record a failed task outcome. The naming conversation and submission remain available for inspection. No announcement or error is added to the source transcript.

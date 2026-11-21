@@ -11,11 +11,31 @@ function escapeXml(text: string): string {
     .replaceAll(">", "&gt;");
 }
 
-export function buildTitlePrompt(newestFirst: readonly EntryRecord[]): string {
-  const messages: string[] = [];
-  let remaining = SOURCE_CHAR_LIMIT;
+export function buildTitlePrompt(
+  opening: readonly EntryRecord[],
+  newestFirst: readonly EntryRecord[],
+): string {
+  const openingEntry = opening.find((entry) =>
+    entry.model?.some(
+      (message) =>
+        message.role === "user" && contentText(message.content).trim() !== "",
+    ),
+  );
+  const openingMessage = openingEntry?.model?.find(
+    (message) =>
+      message.role === "user" && contentText(message.content).trim() !== "",
+  );
+  const openingText =
+    openingMessage?.role === "user"
+      ? contentText(openingMessage.content).trim().slice(0, SOURCE_CHAR_LIMIT)
+      : "";
+  const openingIds = new Set(
+    openingEntry === undefined ? [] : [openingEntry.id],
+  );
+  const recent: string[] = [];
+  let remaining = SOURCE_CHAR_LIMIT - openingText.length;
   const source = newestFirst.flatMap((entry) =>
-    [...(entry.model ?? [])].reverse(),
+    openingIds.has(entry.id) ? [] : [...(entry.model ?? [])].reverse(),
   );
   for (const message of source) {
     if (remaining === 0) break;
@@ -24,7 +44,11 @@ export function buildTitlePrompt(newestFirst: readonly EntryRecord[]): string {
     if (text === "") continue;
     const selected = text.slice(-remaining);
     remaining -= selected.length;
-    messages.push(`<${message.role}>${escapeXml(selected)}</${message.role}>`);
+    recent.push(`<${message.role}>${escapeXml(selected)}</${message.role}>`);
   }
-  return `<conversation>\n${messages.reverse().join("\n")}\n</conversation>`;
+  const messages = [
+    ...(openingText === "" ? [] : [`<user>${escapeXml(openingText)}</user>`]),
+    ...recent.reverse(),
+  ];
+  return `<conversation>\n${messages.join("\n")}\n</conversation>`;
 }

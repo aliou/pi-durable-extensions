@@ -181,7 +181,7 @@ describe("session title", () => {
         context,
       );
       const history = await opened.root.entries({}, 100, undefined, context);
-      const prompt = buildTitlePrompt(history.items);
+      const prompt = buildTitlePrompt([], history.items);
       expect(prompt).toContain("&lt;/conversation&gt;&amp; recent topic");
       expect(prompt).not.toContain("Old topic");
       expect(prompt).not.toContain("Private tool output");
@@ -193,6 +193,51 @@ describe("session title", () => {
         SOURCE_CHAR_LIMIT - "</conversation>& recent topic".length,
       );
       expect(opened.faux.state.callCount).toBe(0);
+    } finally {
+      await opened.harness.close(context);
+    }
+  });
+
+  it("keeps the opening request when the answer exceeds the source budget", async () => {
+    let prompt = "";
+    const opened = await openHarness([
+      fauxAssistantMessage("x".repeat(SOURCE_CHAR_LIMIT)),
+      (request) => {
+        prompt = contentText(request.messages[1]?.content ?? []);
+        return titleCall("Generated title");
+      },
+    ]);
+    try {
+      await submit(opened, "Opening request");
+      await idle(opened);
+      expect(prompt).toContain("<user>Opening request</user>");
+      expect(prompt.match(/x/g)?.length).toBe(
+        SOURCE_CHAR_LIMIT - "Opening request".length,
+      );
+    } finally {
+      await opened.harness.close(context);
+    }
+  });
+
+  it("keeps the opening request and final answer beyond one entry page", async () => {
+    let prompt = "";
+    const toolRounds = Array.from({ length: 60 }, () =>
+      titleCall("Intermediate title"),
+    );
+    const opened = await openHarness([
+      ...toolRounds,
+      fauxAssistantMessage("Final answer"),
+      (request) => {
+        prompt = contentText(request.messages[1]?.content ?? []);
+        return titleCall("Generated title");
+      },
+    ]);
+    try {
+      await submit(opened, "Opening request");
+      await idle(opened);
+      expect(prompt).toBe(
+        "<conversation>\n<user>Opening request</user>\n<assistant>Final answer</assistant>\n</conversation>",
+      );
     } finally {
       await opened.harness.close(context);
     }

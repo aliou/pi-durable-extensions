@@ -63,8 +63,15 @@ export function createSessionTitleExtension(
           const first = await api.entry(run.first, context);
           if (first?.kind === SESSION_TITLE_REQUEST_KIND) return;
           if (await hasPriorAnswer(api, run.first, context)) return;
+          const range = { minEntryId: run.first, maxEntryId: run.last };
+          const opening = await api.entries(
+            { ...range, order: "ascending" },
+            100,
+            undefined,
+            context,
+          );
           const recent = await api.entries(
-            { maxEntryId: run.answer, order: "descending" },
+            { ...range, order: "descending" },
             100,
             undefined,
             context,
@@ -72,7 +79,7 @@ export function createSessionTitleExtension(
           return {
             tasks: [
               hookTask(LaunchTitleTask, {
-                prompt: buildTitlePrompt(recent.items),
+                prompt: buildTitlePrompt(opening.items, recent.items),
               }),
             ],
           };
