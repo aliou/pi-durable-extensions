@@ -7,8 +7,8 @@ import {
   GenerationTask,
   type HookApi,
   hook,
+  hookTask,
   type ModelRef,
-  runEndTask,
 } from "@earendil-works/pi-durable";
 import {
   SESSION_TITLE_EXTENSION_NAME,
@@ -71,7 +71,7 @@ export function createSessionTitleExtension(
           );
           return {
             tasks: [
-              runEndTask(LaunchTitleTask, {
+              hookTask(LaunchTitleTask, {
                 prompt: buildTitlePrompt(recent.items),
               }),
             ],

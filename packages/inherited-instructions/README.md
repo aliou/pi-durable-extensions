@@ -10,10 +10,10 @@ The section reads through the conversation's `ExecutionEnv` file system. That fi
 
 ## Usage
 
-Requires Node 24+ and pi-durable 1.5.0.
+Requires Node 24+ and pi-durable 1.6.0.
 
 ```sh
-pnpm add @aliou/pi-durable-inherited-instructions @earendil-works/pi-durable@1.5.0 @earendil-works/chord@1.5.0
+pnpm add @aliou/pi-durable-inherited-instructions @earendil-works/pi-durable@1.6.0 @earendil-works/chord@1.6.0
 ```
 
 ```js
