@@ -55,34 +55,39 @@ function renderProjectContext(
     .join("\n\n");
 }
 
+type LoadedExtraFile = {
+  configuration: ExtraFile;
+  file: ContextFile;
+};
+
 async function loadExtraFiles(
   fs: NonNullable<PromptInput["env"]>,
   extraFiles: readonly ExtraFile[],
   context: Context,
-): Promise<ContextFile[]> {
-  const files: ContextFile[] = [];
-  for (const { path } of extraFiles) {
-    const file = await loadContextFile(fs, path, context);
-    if (file !== undefined) files.push(file);
+): Promise<LoadedExtraFile[]> {
+  const files: LoadedExtraFile[] = [];
+  for (const configuration of extraFiles) {
+    const file = await loadContextFile(fs, configuration.path, context);
+    if (file !== undefined) files.push({ configuration, file });
   }
   return files;
 }
 
 function mergeFiles(
   inherited: readonly ContextFile[],
-  extra: readonly ExtraFile[],
-  loaded: readonly ContextFile[],
+  extra: readonly LoadedExtraFile[],
 ): ContextFile[] {
-  const byPath = new Map(loaded.map((file) => [file.path, file]));
-  const contentOf = (path: string) => byPath.get(path);
   const ordered = [
     ...extra
-      .filter((file) => file.position === "prepend")
-      .flatMap((file) => contentOf(file.path) ?? []),
+      .filter(({ configuration }) => configuration.position === "prepend")
+      .map(({ file }) => file),
     ...inherited,
     ...extra
-      .filter((file) => (file.position ?? "append") === "append")
-      .flatMap((file) => contentOf(file.path) ?? []),
+      .filter(
+        ({ configuration }) =>
+          (configuration.position ?? "append") === "append",
+      )
+      .map(({ file }) => file),
   ];
   const seen = new Set<string>();
   return ordered.filter((file) => {
@@ -115,7 +120,7 @@ export function createInheritedInstructionsExtension(
             extraFiles === undefined
               ? []
               : await loadExtraFiles(env, extraFiles, context);
-          const files = mergeFiles(inherited, extraFiles ?? [], extra);
+          const files = mergeFiles(inherited, extra);
           if (files.length === 0) return undefined;
           return renderProjectContext(header, files);
         },

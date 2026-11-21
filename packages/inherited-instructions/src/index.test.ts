@@ -169,12 +169,67 @@ describe("InheritedInstructions", () => {
     await harness.close(context);
   });
 
+  it("resolves relative extra files against cwd and preserves their positions", async () => {
+    makeTree({
+      "/repo/AGENTS.md": "repo rules",
+      "/repo/notes/extra.md": "extra rules",
+      "/repo/shared/AGENTS.md": "shared rules",
+    });
+    const { conversation, harness } = await openHarness(
+      "/repo",
+      createInheritedInstructionsExtension({
+        extraFiles: [
+          { path: "notes/extra.md" },
+          { path: "shared/AGENTS.md", position: "prepend" },
+        ],
+      }),
+    );
+    await submit(conversation, "hi");
+
+    const sections = await systemSections(conversation);
+    const instructions = sections.find(
+      ([key]) => key === "project_instructions",
+    )?.[1];
+    const indexOf = (rules: string) => instructions?.indexOf(rules) ?? -1;
+    expect(indexOf("shared rules")).toBeGreaterThanOrEqual(0);
+    expect(indexOf("shared rules")).toBeLessThan(indexOf("repo rules"));
+    expect(indexOf("repo rules")).toBeLessThan(indexOf("extra rules"));
+    expect(instructions).toContain('path="/repo/notes/extra.md"');
+    await harness.close(context);
+  });
+
+  it("deduplicates normalized extra paths and inherited files", async () => {
+    makeTree({ "/repo/AGENTS.md": "repo rules" });
+    const { conversation, harness } = await openHarness(
+      "/repo",
+      createInheritedInstructionsExtension({
+        extraFiles: [
+          { path: "./AGENTS.md", position: "prepend" },
+          { path: "notes/../AGENTS.md" },
+        ],
+      }),
+    );
+    await submit(conversation, "hi");
+
+    const sections = await systemSections(conversation);
+    const instructions = sections.find(
+      ([key]) => key === "project_instructions",
+    )?.[1];
+    expect(instructions?.match(/repo rules/g)?.length).toBe(1);
+    expect(
+      instructions?.startsWith(
+        `${PROJECT_INSTRUCTIONS_HEADER}\n\n<project_instructions path="/repo/AGENTS.md">`,
+      ),
+    ).toBe(true);
+    await harness.close(context);
+  });
+
   it("skips extra files that do not exist", async () => {
     makeTree({ "/repo/AGENTS.md": "repo rules" });
     const { conversation, harness } = await openHarness(
       "/repo",
       createInheritedInstructionsExtension({
-        extraFiles: [{ path: "/repo/missing.md" }],
+        extraFiles: [{ path: "missing.md" }],
       }),
     );
     await submit(conversation, "hi");
