@@ -4,7 +4,7 @@ import {
   fauxAssistantMessage,
   type TranscriptContext,
 } from "@earendil-works/pi-ai";
-import { defineDoc } from "@earendil-works/pi-durable";
+import { AssistantEntry, defineDoc } from "@earendil-works/pi-durable";
 import { describe, expect, it } from "vitest";
 import { SessionTitleDoc } from "./index";
 import { buildTitlePrompt, SOURCE_CHAR_LIMIT } from "./prompt";
@@ -77,6 +77,72 @@ describe("session title", () => {
         activeTaskId: null,
       });
       expect(opened.faux.state.callCount).toBe(3);
+    } finally {
+      await opened.harness.close(context);
+    }
+  });
+
+  it("ignores earlier answers within the same continued run", async () => {
+    const opened = await openHarness([
+      titleCall("Tool title"),
+      fauxAssistantMessage("First answer"),
+      fauxAssistantMessage("Follow-up answer"),
+      titleCall("Generated title"),
+    ]);
+    try {
+      const first = await opened.root.submit(
+        { type: "input", content: "First question" },
+        context,
+      );
+      const followUp = await opened.root.submit(
+        {
+          type: "input",
+          content: "Follow-up question",
+          whenBusy: "followUp",
+        },
+        context,
+      );
+      await Promise.all([first.wait(context), followUp.wait(context)]);
+      await idle(opened);
+      await expect(state(opened)).resolves.toEqual({
+        title: "Generated title",
+        activeTaskId: null,
+      });
+      await expect(tasks(opened)).resolves.toHaveLength(1);
+    } finally {
+      await opened.harness.close(context);
+    }
+  });
+
+  it("scans beyond the newest page for an earlier answer", async () => {
+    const opened = await openHarness([fauxAssistantMessage("Later answer")]);
+    try {
+      await opened.root.submit(
+        {
+          type: "write",
+          entry: {
+            kind: AssistantEntry.kind,
+            model: [fauxAssistantMessage("Earlier answer")],
+          },
+        },
+        context,
+      );
+      for (let index = 0; index < 100; index++) {
+        await opened.root.submit(
+          {
+            type: "write",
+            entry: {
+              kind: "test.transcript",
+              model: [{ role: "user", content: `Note ${index}`, timestamp: 0 }],
+            },
+          },
+          context,
+        );
+      }
+      await submit(opened);
+      await idle(opened);
+      await expect(state(opened)).resolves.toBeUndefined();
+      await expect(tasks(opened)).resolves.toHaveLength(0);
     } finally {
       await opened.harness.close(context);
     }

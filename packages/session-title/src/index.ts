@@ -20,11 +20,12 @@ import { SetTitleTool } from "./tool";
 
 export { SessionTitleDoc, type SessionTitleState } from "./state";
 
-async function hasPriorAnswer(api: HookApi, answer: EntryId, context: Context) {
+async function hasPriorAnswer(api: HookApi, first: EntryId, context: Context) {
+  const before = Math.max(0, Number(first) - 1) as EntryId;
   let cursor: Cursor | undefined;
   do {
     const page = await api.entries(
-      { maxEntryId: answer, order: "descending" },
+      { maxEntryId: before, order: "descending" },
       100,
       cursor,
       context,
@@ -32,7 +33,6 @@ async function hasPriorAnswer(api: HookApi, answer: EntryId, context: Context) {
     if (
       page.items.some(
         (entry) =>
-          entry.id !== answer &&
           entry.kind === AssistantEntry.kind &&
           entry.model?.some(
             (message) =>
@@ -62,7 +62,7 @@ export function createSessionTitleExtension(
           if (run.reason !== "answer") return;
           const first = await api.entry(run.first, context);
           if (first?.kind === SESSION_TITLE_REQUEST_KIND) return;
-          if (await hasPriorAnswer(api, run.answer, context)) return;
+          if (await hasPriorAnswer(api, run.first, context)) return;
           const recent = await api.entries(
             { maxEntryId: run.answer, order: "descending" },
             100,
