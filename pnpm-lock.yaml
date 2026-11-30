@@ -42,6 +42,25 @@ importers:
         specifier: ^5.9.3
         version: 5.9.3
 
+  packages/activity-summary:
+    dependencies:
+      '@earendil-works/chord':
+        specifier: 'catalog:'
+        version: 1.7.0(ws@8.22.1)
+      '@earendil-works/pi-ai':
+        specifier: 'catalog:'
+        version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.22.1)
+      '@earendil-works/pi-durable':
+        specifier: 'catalog:'
+        version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.22.1)
+      '@earendil-works/pi-schema':
+        specifier: 'catalog:'
+        version: 1.7.0
+    devDependencies:
+      vitest:
+        specifier: ^5.1.0
+        version: 5.1.0(@types/node@25.9.9)(vite@8.3.6(@types/node@25.9.9))
+
   packages/inherited-instructions:
     dependencies:
       '@earendil-works/chord':
