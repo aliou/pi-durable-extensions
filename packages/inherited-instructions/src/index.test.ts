@@ -1,7 +1,7 @@
+import { openFauxHarness } from "@aliou/pi-durable-testing";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import {
   createModels,
-  type FauxResponseStep,
   fauxAssistantMessage,
   fauxProvider,
 } from "@earendil-works/pi-ai";
@@ -34,21 +34,13 @@ function makeTree(files: Record<string, string>) {
 }
 
 async function openHarness(root: string, extension = InheritedInstructions) {
-  const faux = fauxProvider();
-  faux.setResponses([
-    fauxAssistantMessage("Done."),
-  ] satisfies FauxResponseStep[]);
-  const models = createModels();
-  models.setProvider(faux.provider);
-  const registry = createRegistry();
-  registry.install(extension);
-  const harness = await Harness.open(
-    new MemoryStorage(),
-    { models, registry, env: ({ cwd = "/" }) => new NodeExecutionEnv({ cwd }) },
-    context,
-  );
-  const conversation = await harness.root(context, {
-    agent: { model, cwd: root },
+  const { harness, root: conversation } = await openFauxHarness({
+    responses: [fauxAssistantMessage("Done.")],
+    env: ({ cwd = "/" }) => new NodeExecutionEnv({ cwd }),
+    configure: (registry) => {
+      registry.install(extension);
+    },
+    agent: { cwd: root },
   });
   return { conversation, harness };
 }

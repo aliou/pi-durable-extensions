@@ -57,6 +57,9 @@ importers:
         specifier: 'catalog:'
         version: 1.7.0
     devDependencies:
+      '@aliou/pi-durable-testing':
+        specifier: workspace:*
+        version: link:../testing
       vitest:
         specifier: ^5.1.0
         version: 5.1.0(@types/node@25.9.9)(vite@8.3.6(@types/node@25.9.9))
@@ -73,6 +76,9 @@ importers:
         specifier: 'catalog:'
         version: 1.7.0
     devDependencies:
+      '@aliou/pi-durable-testing':
+        specifier: workspace:*
+        version: link:../testing
       '@earendil-works/pi-ai':
         specifier: 'catalog:'
         version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.22.1)
@@ -89,6 +95,9 @@ importers:
         specifier: 'catalog:'
         version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.22.1)
     devDependencies:
+      '@aliou/pi-durable-testing':
+        specifier: workspace:*
+        version: link:../testing
       '@earendil-works/pi-ai':
         specifier: 'catalog:'
         version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.22.1)
@@ -117,9 +126,27 @@ importers:
         specifier: 'catalog:'
         version: 1.7.0
     devDependencies:
+      '@aliou/pi-durable-testing':
+        specifier: workspace:*
+        version: link:../testing
       vitest:
         specifier: ^5.1.0
         version: 5.1.0(@types/node@25.9.9)(vite@8.3.6(@types/node@25.9.9))
+
+  packages/testing:
+    devDependencies:
+      '@earendil-works/chord':
+        specifier: 'catalog:'
+        version: 1.7.0(ws@8.22.1)
+      '@earendil-works/pi-ai':
+        specifier: 'catalog:'
+        version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.22.1)
+      '@earendil-works/pi-durable':
+        specifier: 'catalog:'
+        version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.22.1)
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
 
 packages:
 

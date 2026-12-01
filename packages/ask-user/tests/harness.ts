@@ -1,16 +1,16 @@
+import {
+  openFauxHarness,
+  RestartableMemoryStorage,
+} from "@aliou/pi-durable-testing";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import {
-  createModels,
   type FauxResponseStep,
   fauxAssistantMessage,
-  fauxProvider,
   fauxToolCall,
 } from "@earendil-works/pi-ai";
 import {
-  createRegistry,
   defineExtension,
-  Harness,
-  MemoryStorage,
+  type MemoryStorage,
   type ToolExecutionResult,
   wrapTool,
 } from "@earendil-works/pi-durable";
@@ -20,13 +20,7 @@ import { createAskUserTool } from "../src/tool";
 import type { AskUserTimeout } from "../src/types";
 import { questions } from "./questions";
 
-const sourceModel = { provider: "faux", modelId: "source" };
-
-export class RestartableMemoryStorage extends MemoryStorage {
-  override close() {
-    return Promise.resolve();
-  }
-}
+export { RestartableMemoryStorage };
 
 export async function openHarness(
   responses: FauxResponseStep[] = [
@@ -43,57 +37,53 @@ export async function openHarness(
     viaExtension?: boolean;
   } = {},
 ) {
-  const faux = fauxProvider({ models: [{ id: "source" }] });
-  faux.setResponses(responses);
-  const models = createModels();
-  models.setProvider(faux.provider);
-  const registry = createRegistry();
   const askUser = createAskUserTool(options.timeout);
   const results: ToolExecutionResult[] = [];
-  if (options.viaExtension) {
-    registry.install(createAskUserExtension({ timeout: options.timeout }));
-  } else {
-    registry.install(defineExtension({ name: "ask-user", tools: [askUser] }));
-  }
-  registry.install(
-    defineExtension({
-      name: "ask-user-test-capture",
-      wraps: [
-        wrapTool(askUser, (base) => ({
-          ...base,
-          execute: async (args, api, executionContext) => {
-            const result = await base.execute(args, api, executionContext);
-            if (result.kind === "sleep" && options.interruptBeforePark) {
-              options.interruptBeforePark();
-              await new Promise<never>((_resolve, reject) => {
-                executionContext.abortSignal?.addEventListener(
-                  "abort",
-                  () => reject(new Error("Interrupted before park")),
-                  { once: true },
+  const base = await openFauxHarness({
+    responses,
+    storage: options.storage,
+    now: options.now,
+    configure: (registry) => {
+      if (options.viaExtension) {
+        registry.install(createAskUserExtension({ timeout: options.timeout }));
+      } else {
+        registry.install(
+          defineExtension({ name: "ask-user", tools: [askUser] }),
+        );
+      }
+      registry.install(
+        defineExtension({
+          name: "ask-user-test-capture",
+          wraps: [
+            wrapTool(askUser, (wrapped) => ({
+              ...wrapped,
+              execute: async (args, api, executionContext) => {
+                const result = await wrapped.execute(
+                  args,
+                  api,
+                  executionContext,
                 );
-              });
-            }
-            if (result.kind !== "sleep" && result.kind !== "wait")
-              results.push(result);
-            return result;
-          },
-        })),
-      ],
-    }),
-  );
-  const storage = options.storage ?? new MemoryStorage();
-  const harness = await Harness.open(
-    storage,
-    {
-      models,
-      registry,
-      now: options.now,
-      settings: { retry: { enabled: false } },
+                if (result.kind === "sleep" && options.interruptBeforePark) {
+                  options.interruptBeforePark();
+                  await new Promise<never>((_resolve, reject) => {
+                    executionContext.abortSignal?.addEventListener(
+                      "abort",
+                      () => reject(new Error("Interrupted before park")),
+                      { once: true },
+                    );
+                  });
+                }
+                if (result.kind !== "sleep" && result.kind !== "wait")
+                  results.push(result);
+                return result;
+              },
+            })),
+          ],
+        }),
+      );
     },
-    context,
-  );
-  const root = await harness.root(context, { agent: { model: sourceModel } });
-  return { harness, root, faux, storage, results };
+  });
+  return { ...base, results };
 }
 
 export type Opened = Awaited<ReturnType<typeof openHarness>>;

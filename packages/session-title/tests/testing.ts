@@ -1,17 +1,19 @@
+import {
+  gate,
+  openFauxHarness,
+  RestartableMemoryStorage,
+  waitForSignal,
+} from "@aliou/pi-durable-testing";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import {
-  createModels,
   type FauxResponseStep,
   fauxAssistantMessage,
-  fauxProvider,
   fauxToolCall,
 } from "@earendil-works/pi-ai";
 import {
-  createRegistry,
   defineExtension,
   defineTool,
-  Harness,
-  MemoryStorage,
+  type MemoryStorage,
   type ToolRegistration,
 } from "@earendil-works/pi-durable";
 import { obj } from "@earendil-works/pi-schema";
@@ -23,11 +25,7 @@ export const sourceModel = { provider: "faux", modelId: "source" };
 export const namingModel = { provider: "faux", modelId: "naming" };
 export const { LaunchTitleTask } = createSessionTitleTasks(null);
 
-export class RestartableMemoryStorage extends MemoryStorage {
-  override close() {
-    return Promise.resolve();
-  }
-}
+export { gate, RestartableMemoryStorage, waitForSignal };
 
 export const stopTool = defineTool({
   name: "stop_run",
@@ -42,7 +40,7 @@ export const stopTool = defineTool({
 export async function openHarness(
   responses: FauxResponseStep[],
   {
-    storage = new MemoryStorage(),
+    storage,
     model,
     tools,
   }: {
@@ -51,22 +49,19 @@ export async function openHarness(
     tools?: ToolRegistration[];
   } = {},
 ) {
-  const faux = fauxProvider({ models: [{ id: "source" }, { id: "naming" }] });
-  faux.setResponses(responses);
-  const models = createModels();
-  models.setProvider(faux.provider);
-  const registry = createRegistry();
-  registry.install(createSessionTitleExtension({ model }));
-  if (tools !== undefined && tools.length > 0) {
-    registry.install(defineExtension({ name: "session-title-test", tools }));
-  }
-  const harness = await Harness.open(
+  return openFauxHarness({
+    responses,
+    modelIds: ["source", "naming"],
     storage,
-    { models, registry, settings: { retry: { enabled: false } } },
-    context,
-  );
-  const root = await harness.root(context, { agent: { model: sourceModel } });
-  return { harness, root, faux, storage };
+    configure: (registry) => {
+      registry.install(createSessionTitleExtension({ model }));
+      if (tools !== undefined && tools.length > 0) {
+        registry.install(
+          defineExtension({ name: "session-title-test", tools }),
+        );
+      }
+    },
+  });
 }
 
 export type Opened = Awaited<ReturnType<typeof openHarness>>;
@@ -138,15 +133,4 @@ export async function namingConversations(opened: Opened) {
     );
     return page.items;
   }, context);
-}
-
-export function gate() {
-  return Promise.withResolvers<void>();
-}
-
-export async function waitForSignal(signal: AbortSignal | undefined) {
-  await new Promise<void>((resolve) => {
-    if (signal?.aborted) return resolve();
-    signal?.addEventListener("abort", () => resolve(), { once: true });
-  });
 }

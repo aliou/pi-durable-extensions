@@ -1,31 +1,23 @@
+import {
+  type FauxHarness,
+  openFauxHarness,
+  RestartableMemoryStorage,
+} from "@aliou/pi-durable-testing";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
-import {
-  type ClassifierContext,
-  type ClassifierResult,
-  createModels,
-  type FauxResponseStep,
-  fauxProvider,
+import type {
+  ClassifierContext,
+  ClassifierResult,
+  FauxResponseStep,
 } from "@earendil-works/pi-ai";
-import {
-  createRegistry,
-  Harness,
-  MemoryStorage,
-} from "@earendil-works/pi-durable";
+import type { MemoryStorage } from "@earendil-works/pi-durable";
 import { afterEach, expect } from "vitest";
 import { createActivitySummaryExtension } from "../src/index";
 import {
   classification,
   classifierModel,
   outcomeClassifier,
-  sourceModel,
   summaryModel,
 } from "./models";
-
-export class RestartableMemoryStorage extends MemoryStorage {
-  override close() {
-    return Promise.resolve();
-  }
-}
 
 type OpenOptions = {
   storage?: MemoryStorage;
@@ -39,11 +31,25 @@ type OpenOptions = {
 };
 
 async function open(responses: FauxResponseStep[], options: OpenOptions = {}) {
-  const faux = fauxProvider({
-    models: [{ id: "source" }, { id: "summary" }],
-  });
-  faux.setResponses(responses);
   const classifications: ClassifierContext[] = [];
+  const base = await openFauxHarness({
+    responses,
+    modelIds: ["source", "summary"],
+    storage: options.storage,
+    configure: (registry) => {
+      registry.install(
+        createActivitySummaryExtension({
+          model: options.model ?? summaryModel,
+          classifier:
+            options.classifier === null
+              ? undefined
+              : (options.classifier ?? classifierModel),
+          instructions: options.instructions,
+        }),
+      );
+    },
+  });
+  const faux = base.faux;
   faux.provider.getAllModels = () => [
     ...faux.provider.getModels(),
     outcomeClassifier,
@@ -55,30 +61,14 @@ async function open(responses: FauxResponseStep[], options: OpenOptions = {}) {
     }
     return classification("done");
   };
-  const models = createModels();
-  models.setProvider(faux.provider);
-  const registry = createRegistry();
-  registry.install(
-    createActivitySummaryExtension({
-      model: options.model ?? summaryModel,
-      classifier:
-        options.classifier === null
-          ? undefined
-          : (options.classifier ?? classifierModel),
-      instructions: options.instructions,
-    }),
-  );
-  const storage = options.storage ?? new MemoryStorage();
-  const harness = await Harness.open(
-    storage,
-    { models, registry, settings: { retry: { enabled: false } } },
-    context,
-  );
-  const root = await harness.root(context, { agent: { model: sourceModel } });
-  return { harness, root, faux, storage, classifications };
+  return { ...base, faux, classifications };
 }
 
-export type Opened = Awaited<ReturnType<typeof open>>;
+export { RestartableMemoryStorage };
+
+export type Opened = FauxHarness & {
+  classifications: ClassifierContext[];
+};
 
 export function harnessSuite() {
   let current: Opened | undefined;
