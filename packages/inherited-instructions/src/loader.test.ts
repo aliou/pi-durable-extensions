@@ -2,11 +2,7 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import { vol } from "memfs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  DEFAULT_CANDIDATES,
-  loadContextFile,
-  loadProjectContextFiles,
-} from "./loader";
+import { loadContextFile, loadProjectContextFiles } from "./loader";
 
 vi.mock("node:fs");
 vi.mock("node:fs/promises");
@@ -91,7 +87,25 @@ describe("loadProjectContextFiles", () => {
     });
     const files = await load("/repo", ["NOTES.md"]);
     expect(files.map((file) => file.content)).toEqual(["notes"]);
-    expect(DEFAULT_CANDIDATES[0]).toBe("AGENTS.override.md");
+  });
+
+  it("falls back to AGENTS.MD when the other candidates are missing", async () => {
+    vol.fromJSON({ "/repo/AGENTS.MD": "uppercase rules" });
+    const files = await load("/repo");
+    expect(files).toEqual([
+      { path: "/repo/AGENTS.MD", content: "uppercase rules" },
+    ]);
+  });
+
+  it("prefers AGENTS.override.md over AGENTS.MD", async () => {
+    vol.fromJSON({
+      "/repo/AGENTS.MD": "uppercase",
+      "/repo/AGENTS.override.md": "override",
+    });
+    const files = await load("/repo");
+    expect(files).toEqual([
+      { path: "/repo/AGENTS.override.md", content: "override" },
+    ]);
   });
 
   it("stops at the file system root", async () => {

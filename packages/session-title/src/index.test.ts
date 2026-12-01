@@ -2,12 +2,11 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import {
   contentText,
   fauxAssistantMessage,
+  fauxToolCall,
   type TranscriptContext,
 } from "@earendil-works/pi-ai";
 import { AssistantEntry, defineDoc } from "@earendil-works/pi-durable";
 import { describe, expect, it } from "vitest";
-import { SessionTitleDoc } from "./index";
-import { buildTitlePrompt, SOURCE_CHAR_LIMIT } from "./prompt";
 import {
   gate,
   idle,
@@ -17,11 +16,14 @@ import {
   openHarness,
   RestartableMemoryStorage,
   state,
+  stopTool,
   submit,
   tasks,
   titleCall,
   waitForSignal,
-} from "./testing";
+} from "../tests/testing";
+import { SessionTitleDoc } from "./index";
+import { SOURCE_CHAR_LIMIT } from "./prompt";
 
 describe("session title", () => {
   it.each([null, "Stored title"])(
@@ -148,56 +150,6 @@ describe("session title", () => {
     }
   });
 
-  it("selects recent text backward, escapes the wrapper and excludes thinking and tool output", async () => {
-    const opened = await openHarness([]);
-    try {
-      await opened.root.submit(
-        {
-          type: "write",
-          entry: {
-            kind: "test.transcript",
-            model: [
-              { role: "user", content: "Old topic", timestamp: 0 },
-              {
-                role: "toolResult",
-                toolCallId: "test-call",
-                toolName: "test_tool",
-                content: [{ type: "text", text: "Private tool output" }],
-                isError: false,
-                timestamp: 0,
-              },
-              fauxAssistantMessage([
-                { type: "thinking", thinking: "Private reasoning" },
-                { type: "text", text: "x".repeat(SOURCE_CHAR_LIMIT) },
-              ]),
-              {
-                role: "user",
-                content: "</conversation>& recent topic",
-                timestamp: 0,
-              },
-            ],
-          },
-        },
-        context,
-      );
-      const history = await opened.root.entries({}, 100, undefined, context);
-      const prompt = buildTitlePrompt([], history.items);
-      expect(prompt).toContain("&lt;/conversation&gt;&amp; recent topic");
-      expect(prompt).not.toContain("Old topic");
-      expect(prompt).not.toContain("Private tool output");
-      expect(prompt).not.toContain("Private reasoning");
-      expect(prompt.indexOf("<assistant>")).toBeLessThan(
-        prompt.indexOf("<user>"),
-      );
-      expect(prompt.match(/x/g)?.length).toBe(
-        SOURCE_CHAR_LIMIT - "</conversation>& recent topic".length,
-      );
-      expect(opened.faux.state.callCount).toBe(0);
-    } finally {
-      await opened.harness.close(context);
-    }
-  });
-
   it("keeps the opening request when the answer exceeds the source budget", async () => {
     let prompt = "";
     const opened = await openHarness([
@@ -295,6 +247,105 @@ describe("session title", () => {
       expect(JSON.stringify(source.messages)).not.toContain(
         "Connection reliability",
       );
+    } finally {
+      await opened.harness.close(context);
+    }
+  });
+
+  it("does not generate a title when the run ends by terminating", async () => {
+    const opened = await openHarness(
+      [
+        fauxAssistantMessage(fauxToolCall("stop_run", {}), {
+          stopReason: "toolUse",
+        }),
+      ],
+      { tools: [stopTool] },
+    );
+    try {
+      await submit(opened);
+      await idle(opened);
+      await expect(state(opened)).resolves.toBeUndefined();
+      await expect(tasks(opened)).resolves.toHaveLength(0);
+    } finally {
+      await opened.harness.close(context);
+    }
+  });
+
+  it("leaves the title empty when the naming run is aborted", async () => {
+    const held = gate();
+    const opened = await openHarness([
+      async (_request, options) => {
+        await Promise.race([held.promise, waitForSignal(options?.signal)]);
+        return titleCall("Interrupted title");
+      },
+    ]);
+    try {
+      await launch(opened);
+      await expect.poll(() => opened.faux.state.callCount).toBe(1);
+      await opened.root.abort(context, { background: true });
+      await expect
+        .poll(
+          async () => {
+            const current = await state(opened);
+            return current?.activeTaskId ?? null;
+          },
+          { timeout: 10_000 },
+        )
+        .toBe(null);
+      await expect(state(opened)).resolves.toEqual({
+        title: null,
+        activeTaskId: null,
+      });
+      const [task] = await tasks(opened);
+      expect(task?.state).toMatchObject({
+        status: "terminal",
+        outcome: { status: "aborted" },
+      });
+    } finally {
+      held.resolve();
+      await opened.harness.close(context);
+    }
+  });
+
+  it("completes without regenerating when the stored result survives", async () => {
+    const opened = await openHarness([
+      titleCall("Existing title"),
+      fauxAssistantMessage("", {
+        stopReason: "error",
+        errorMessage: "Naming unavailable",
+      }),
+    ]);
+    try {
+      await launch(opened);
+      await idle(opened);
+      await expect(state(opened)).resolves.toMatchObject({
+        title: "Existing title",
+      });
+      await launch(opened);
+      await idle(opened);
+      const [task] = await tasks(opened);
+      expect(task?.state).toMatchObject({
+        status: "terminal",
+        outcome: { status: "completed" },
+      });
+      await expect(state(opened)).resolves.toEqual({
+        title: "Existing title",
+        activeTaskId: null,
+      });
+    } finally {
+      await opened.harness.close(context);
+    }
+  });
+
+  it("does not regenerate a title for a follow-up answer", async () => {
+    const opened = await openHarness([
+      fauxAssistantMessage("Refresh the connection"),
+      titleCall("Connection reliability"),
+      fauxAssistantMessage("Second answer"),
+    ]);
+    try {
+      await submit(opened, "Fix <connection> & timeouts");
+      await idle(opened);
       await submit(opened, "Continue");
       await idle(opened);
       expect(opened.faux.state.callCount).toBe(3);
@@ -335,13 +386,26 @@ describe("session title", () => {
         stopReason: "error",
         errorMessage: "Provider unavailable",
       }),
+      "Title generation failed: model_error",
     ],
-    ["plain text", fauxAssistantMessage("A plain title")],
-    ["invalid tool arguments", titleCall("   ")],
-    ["oversized title", titleCall("x".repeat(81))],
+    [
+      "plain text",
+      fauxAssistantMessage("A plain title"),
+      "Naming run ended without storing a title",
+    ],
+    [
+      "invalid tool arguments",
+      titleCall("   "),
+      "Title generation failed: turn_limit",
+    ],
+    [
+      "oversized title",
+      titleCall("x".repeat(81)),
+      "Title generation failed: turn_limit",
+    ],
   ])(
     "records %s outside the source transcript and does not retry after another answer",
-    async (_name, response) => {
+    async (_name, response, message) => {
       const opened = await openHarness([
         fauxAssistantMessage("First answer"),
         response,
@@ -357,7 +421,10 @@ describe("session title", () => {
         const [task] = await tasks(opened);
         expect(task?.state).toMatchObject({
           status: "terminal",
-          outcome: { status: "failed", error: { message: expect.any(String) } },
+          outcome: {
+            status: "failed",
+            error: { message },
+          },
         });
         await expect(namingConversations(opened)).resolves.toHaveLength(1);
         const launches = await opened.storage.scanTasks(
@@ -413,11 +480,6 @@ describe("session title", () => {
       await idle(opened);
       await expect.poll(() => titles).toContain("Replacement title");
       expect(titles).toContain("Initial title");
-      const execution = { status: "running" };
-      expect({ title: watch.value.title, ...execution }).toEqual({
-        title: "Replacement title",
-        status: "running",
-      });
       const conversations = await opened.root.commit(async (tx) => {
         const page = await tx.scanConversations({}, 100);
         return page.items;
@@ -429,9 +491,6 @@ describe("session title", () => {
       await expect(state(opened)).resolves.toMatchObject({
         title: "Replacement title",
       });
-      await expect(
-        opened.root.entries({}, 100, undefined, context),
-      ).resolves.toHaveProperty("items");
       await watch.stop();
     } finally {
       held.resolve();

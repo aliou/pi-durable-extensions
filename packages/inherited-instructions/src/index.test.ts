@@ -80,11 +80,29 @@ function sectionsOf(
 async function systemSections(
   conversation: OpenHarness["conversation"],
 ): Promise<SystemSections> {
-  const page = await conversation.entries({}, 20, undefined, context);
-  const entries = [...page.items]
+  const entries: Parameters<typeof SystemEntry.is>[0][] = [];
+  let page = await conversation.entries({}, 20, undefined, context);
+  entries.push(...page.items);
+  while (page.next !== undefined) {
+    page = await conversation.entries({}, 20, page.next, context);
+    entries.push(...page.items);
+  }
+  return [...entries]
     .reverse()
-    .filter((entry) => SystemEntry.is(entry));
-  return entries.flatMap(sectionsOf);
+    .filter((entry) => SystemEntry.is(entry))
+    .flatMap(sectionsOf);
+}
+
+async function projectInstructions(
+  conversation: OpenHarness["conversation"],
+): Promise<string> {
+  const sections = await systemSections(conversation);
+  const instructions = sections.find(
+    ([key]) => key === "project_instructions",
+  )?.[1];
+  expect(sections).not.toHaveLength(0);
+  expect(instructions).toBeDefined();
+  return instructions as string;
 }
 
 describe("InheritedInstructions", () => {
@@ -96,18 +114,33 @@ describe("InheritedInstructions", () => {
     const { conversation, harness } = await openHarness("/repo/packages/app");
     await submit(conversation, "hi");
 
-    const sections = await systemSections(conversation);
-    const instructions = sections.find(
-      ([key]) => key === "project_instructions",
-    )?.[1];
+    const instructions = await projectInstructions(conversation);
     expect(instructions).toContain(PROJECT_INSTRUCTIONS_HEADER);
     expect(instructions).toContain(
       '<project_instructions path="/repo/AGENTS.md">\nrepo rules\n',
     );
-    expect(instructions?.indexOf("repo rules") ?? 0).toBeLessThan(
-      instructions?.indexOf("app rules") ?? 0,
-    );
+    const indexOf = (rules: string) => {
+      const index = instructions.indexOf(rules);
+      expect(index).toBeGreaterThanOrEqual(0);
+      return index;
+    };
+    expect(indexOf("repo rules")).toBeLessThan(indexOf("app rules"));
     await harness.close(context);
+  });
+
+  it("renders the section when the conversation spans more than one entry page", async () => {
+    makeTree({ "/repo/AGENTS.md": "repo rules" });
+    const { conversation, harness } = await openHarness("/repo");
+    try {
+      for (let index = 0; index < 25; index++) {
+        await submit(conversation, `Question ${index}`);
+      }
+
+      const instructions = await projectInstructions(conversation);
+      expect(instructions).toContain("repo rules");
+    } finally {
+      await harness.close(context);
+    }
   });
 
   it("renders no section when the tree has no context files", async () => {
@@ -135,13 +168,13 @@ describe("InheritedInstructions", () => {
     );
     await submit(conversation, "hi");
 
-    const sections = await systemSections(conversation);
-    const instructions = sections.find(
-      ([key]) => key === "project_instructions",
-    )?.[1];
-    expect(instructions?.indexOf("repo rules") ?? 0).toBeLessThan(
-      instructions?.indexOf("other rules") ?? 0,
-    );
+    const instructions = await projectInstructions(conversation);
+    const indexOf = (rules: string) => {
+      const index = instructions.indexOf(rules);
+      expect(index).toBeGreaterThanOrEqual(0);
+      return index;
+    };
+    expect(indexOf("repo rules")).toBeLessThan(indexOf("other rules"));
     expect(instructions).toContain("/shared/AGENTS.md");
     await harness.close(context);
   });
@@ -159,13 +192,13 @@ describe("InheritedInstructions", () => {
     );
     await submit(conversation, "hi");
 
-    const sections = await systemSections(conversation);
-    const instructions = sections.find(
-      ([key]) => key === "project_instructions",
-    )?.[1];
-    expect(instructions?.indexOf("other rules") ?? 0).toBeLessThan(
-      instructions?.indexOf("repo rules") ?? 0,
-    );
+    const instructions = await projectInstructions(conversation);
+    const indexOf = (rules: string) => {
+      const index = instructions.indexOf(rules);
+      expect(index).toBeGreaterThanOrEqual(0);
+      return index;
+    };
+    expect(indexOf("other rules")).toBeLessThan(indexOf("repo rules"));
     await harness.close(context);
   });
 
@@ -186,11 +219,12 @@ describe("InheritedInstructions", () => {
     );
     await submit(conversation, "hi");
 
-    const sections = await systemSections(conversation);
-    const instructions = sections.find(
-      ([key]) => key === "project_instructions",
-    )?.[1];
-    const indexOf = (rules: string) => instructions?.indexOf(rules) ?? -1;
+    const instructions = await projectInstructions(conversation);
+    const indexOf = (rules: string) => {
+      const index = instructions.indexOf(rules);
+      expect(index).toBeGreaterThanOrEqual(0);
+      return index;
+    };
     expect(indexOf("shared rules")).toBeGreaterThanOrEqual(0);
     expect(indexOf("shared rules")).toBeLessThan(indexOf("repo rules"));
     expect(indexOf("repo rules")).toBeLessThan(indexOf("extra rules"));
@@ -211,10 +245,7 @@ describe("InheritedInstructions", () => {
     );
     await submit(conversation, "hi");
 
-    const sections = await systemSections(conversation);
-    const instructions = sections.find(
-      ([key]) => key === "project_instructions",
-    )?.[1];
+    const instructions = await projectInstructions(conversation);
     expect(instructions?.match(/repo rules/g)?.length).toBe(1);
     expect(
       instructions?.startsWith(
@@ -234,10 +265,7 @@ describe("InheritedInstructions", () => {
     );
     await submit(conversation, "hi");
 
-    const sections = await systemSections(conversation);
-    const instructions = sections.find(
-      ([key]) => key === "project_instructions",
-    )?.[1];
+    const instructions = await projectInstructions(conversation);
     expect(instructions).toContain("repo rules");
     expect(instructions).not.toContain("missing.md");
     await harness.close(context);
@@ -261,11 +289,12 @@ describe("InheritedInstructions", () => {
     );
     await submit(conversation, "hi");
 
-    const sections = await systemSections(conversation);
-    const instructions = sections.find(
-      ([key]) => key === "project_instructions",
-    )?.[1];
-    const indexOf = (rules: string) => instructions?.indexOf(rules) ?? -1;
+    const instructions = await projectInstructions(conversation);
+    const indexOf = (rules: string) => {
+      const index = instructions.indexOf(rules);
+      expect(index).toBeGreaterThanOrEqual(0);
+      return index;
+    };
     expect(indexOf("global rules")).toBeLessThan(indexOf("repo rules"));
     expect(indexOf("repo rules")).toBeLessThan(indexOf("style rules"));
     expect(instructions?.match(/repo rules/g)?.length).toBe(1);
@@ -282,10 +311,7 @@ describe("InheritedInstructions", () => {
     );
     await submit(conversation, "hi");
 
-    const sections = await systemSections(conversation);
-    const instructions = sections.find(
-      ([key]) => key === "project_instructions",
-    )?.[1];
+    const instructions = await projectInstructions(conversation);
     expect(instructions).toContain('path="/repo/a&amp;b&quot;c&lt;d.md"');
     expect(instructions).toContain("Keep <tags> & quotes");
     await harness.close(context);
@@ -302,12 +328,52 @@ describe("InheritedInstructions", () => {
     );
     await submit(conversation, "hi");
 
-    const sections = await systemSections(conversation);
-    const instructions = sections.find(
-      ([key]) => key === "project_instructions",
-    )?.[1];
+    const instructions = await projectInstructions(conversation);
     expect(instructions).toContain("Notes:");
     expect(instructions).toContain("note rules");
+    expect(instructions).not.toContain("AGENTS.md");
+    await harness.close(context);
+  });
+
+  it("renders no section without an execution environment", async () => {
+    makeTree({ "/repo/AGENTS.md": "repo rules" });
+    const faux = fauxProvider();
+    faux.setResponses([fauxAssistantMessage("Done.")]);
+    const models = createModels();
+    models.setProvider(faux.provider);
+    const registry = createRegistry();
+    registry.install(InheritedInstructions);
+    const harness = await Harness.open(
+      new MemoryStorage(),
+      { models, registry },
+      context,
+    );
+    try {
+      const conversation = await harness.root(context, {
+        agent: { model, cwd: "/repo" },
+      });
+      await submit(conversation, "hi");
+
+      const sections = await systemSections(conversation);
+      expect(sections.some(([key]) => key === "project_instructions")).toBe(
+        false,
+      );
+    } finally {
+      await harness.close(context);
+    }
+  });
+
+  it("drops the header line when the header is empty", async () => {
+    makeTree({ "/repo/AGENTS.md": "repo rules" });
+    const { conversation, harness } = await openHarness(
+      "/repo",
+      createInheritedInstructionsExtension({ header: "" }),
+    );
+    await submit(conversation, "hi");
+
+    const instructions = await projectInstructions(conversation);
+    expect(instructions.startsWith("<project_instructions")).toBe(true);
+    expect(instructions).not.toContain(PROJECT_INSTRUCTIONS_HEADER);
     await harness.close(context);
   });
 });

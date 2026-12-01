@@ -9,7 +9,7 @@ import {
   state,
   tasks,
   titleCall,
-} from "./testing";
+} from "../tests/testing";
 
 describe("title generation tasks", () => {
   it("accepts only the first title when the model calls the tool twice", async () => {
@@ -95,7 +95,7 @@ describe("title generation tasks", () => {
         activeTaskId: null,
       });
       const generated = await tasks(opened);
-      expect(generated[1]?.state).toMatchObject({
+      expect(generated.at(-1)?.state).toMatchObject({
         status: "terminal",
         outcome: { status: "failed", error: { detail: "Naming failed" } },
       });
@@ -128,6 +128,8 @@ describe("title generation tasks", () => {
         await launch(opened);
         await expect.poll(() => opened.faux.state.callCount).toBe(2);
         const current = await state(opened);
+        expect(current).toMatchObject({ title: null });
+        expect(current?.activeTaskId).not.toBeNull();
         older.resolve();
         await expect
           .poll(async () => {
@@ -135,6 +137,11 @@ describe("title generation tasks", () => {
             return generated[0]?.state.status;
           })
           .toBe("terminal");
+        const settled = await tasks(opened);
+        expect(settled[0]?.state).toMatchObject({
+          status: "terminal",
+          outcome: { status: "failed" },
+        });
         await expect(state(opened)).resolves.toEqual(current);
         newer.resolve();
         await idle(opened);

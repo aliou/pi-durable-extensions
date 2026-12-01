@@ -8,12 +8,16 @@ import {
 } from "@earendil-works/pi-ai";
 import {
   createRegistry,
+  defineExtension,
+  defineTool,
   Harness,
   MemoryStorage,
+  type ToolRegistration,
 } from "@earendil-works/pi-durable";
+import { obj } from "@earendil-works/pi-schema";
 import { expect } from "vitest";
-import { createSessionTitleExtension, SessionTitleDoc } from "./index";
-import { createSessionTitleTasks } from "./tasks";
+import { createSessionTitleExtension, SessionTitleDoc } from "../src/index";
+import { createSessionTitleTasks } from "../src/tasks";
 
 export const sourceModel = { provider: "faux", modelId: "source" };
 export const namingModel = { provider: "faux", modelId: "naming" };
@@ -25,12 +29,27 @@ export class RestartableMemoryStorage extends MemoryStorage {
   }
 }
 
+export const stopTool = defineTool({
+  name: "stop_run",
+  description: "Terminate the run",
+  parameters: obj({}),
+  execute: async () => ({
+    output: [{ type: "text", text: "Stopping" }],
+    control: { terminate: true },
+  }),
+});
+
 export async function openHarness(
   responses: FauxResponseStep[],
   {
     storage = new MemoryStorage(),
     model,
-  }: { storage?: MemoryStorage; model?: typeof namingModel } = {},
+    tools,
+  }: {
+    storage?: MemoryStorage;
+    model?: typeof namingModel;
+    tools?: ToolRegistration[];
+  } = {},
 ) {
   const faux = fauxProvider({ models: [{ id: "source" }, { id: "naming" }] });
   faux.setResponses(responses);
@@ -38,6 +57,9 @@ export async function openHarness(
   models.setProvider(faux.provider);
   const registry = createRegistry();
   registry.install(createSessionTitleExtension({ model }));
+  if (tools !== undefined && tools.length > 0) {
+    registry.install(defineExtension({ name: "session-title-test", tools }));
+  }
   const harness = await Harness.open(
     storage,
     { models, registry, settings: { retry: { enabled: false } } },
@@ -119,11 +141,7 @@ export async function namingConversations(opened: Opened) {
 }
 
 export function gate() {
-  let resolve!: () => void;
-  const promise = new Promise<void>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
+  return Promise.withResolvers<void>();
 }
 
 export async function waitForSignal(signal: AbortSignal | undefined) {
