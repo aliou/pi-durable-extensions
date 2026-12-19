@@ -72,7 +72,7 @@ describe("ask_user tool", () => {
     ).resolves.toBe("duplicate");
     const afterDuplicate = await questionState(opened, questionId);
     expect(afterDuplicate).toEqual(answered);
-    await expect.poll(() => statuses).toContain("answered");
+    await expect.poll(() => statuses, { interval: 0 }).toContain("answered");
     const entries = await opened.root.entries({}, 100, undefined, context);
     const result = entries.items.find(
       (entry) => entry.kind === ToolResultEntry.kind,
@@ -127,10 +127,13 @@ describe("ask_user tool", () => {
 
     expect([first, second].sort()).toEqual(["accepted", "duplicate"]);
     await expect
-      .poll(async () => {
-        const current = await questionState(opened, questionId);
-        return current?.status;
-      })
+      .poll(
+        async () => {
+          const current = await questionState(opened, questionId);
+          return current?.status;
+        },
+        { interval: 0 },
+      )
       .toBe("answered");
     const answered = await questionState(opened, questionId);
     assert(answered, "the answered question should exist");
@@ -146,10 +149,13 @@ describe("ask_user tool", () => {
     const { questionId } = await pending(opened);
     await opened.root.abort(context);
     await expect
-      .poll(async () => {
-        const current = await questionState(opened, questionId);
-        return current?.status;
-      })
+      .poll(
+        async () => {
+          const current = await questionState(opened, questionId);
+          return current?.status;
+        },
+        { interval: 0 },
+      )
       .toBe("cancelled");
     const cancelled = await questionState(opened, questionId);
     assert(cancelled, "the cancelled question should exist");
@@ -219,7 +225,7 @@ describe("ask_user tool", () => {
   });
 
   describe("when interrupted before parking", () => {
-    it("consumes an early answer without extending the deadline", async () => {
+    it("keeps an on-time answer when recovery happens after expiry", async () => {
       const storage = new RestartableMemoryStorage();
       let now = 1_000;
       const interrupted = Promise.withResolvers<void>();
@@ -239,6 +245,7 @@ describe("ask_user tool", () => {
         respond(opened, questionId, answers(["SQLite"])),
       ).resolves.toBe("accepted");
       await opened.harness.close(context);
+      now += 50;
       opened = await open([fauxAssistantMessage("Recovered")], {
         storage,
         now: () => now,

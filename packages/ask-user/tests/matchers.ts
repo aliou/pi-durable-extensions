@@ -15,17 +15,20 @@ expect.extend({
     let current: AskUserState | undefined;
     let matches = false;
     await expect
-      .poll(async () => {
-        current = await received.harness.snapshot(
-          AskUserDoc,
-          received.root.id,
-          context,
-        );
-        matches = Object.values(current?.questions ?? {}).some(
-          (question) => question.status === "pending",
-        );
-        return matches;
-      })
+      .poll(
+        async () => {
+          current = await received.harness.snapshot(
+            AskUserDoc,
+            received.root.id,
+            context,
+          );
+          matches = Object.values(current?.questions ?? {}).some(
+            (question) => question.status === "pending",
+          );
+          return matches;
+        },
+        { interval: 0 },
+      )
       .toBe(true);
     return {
       pass: matches,
