@@ -14,6 +14,7 @@
   "devDependencies": {
     "@aliou/biome-plugins": "^0.18.1",
     "@biomejs/biome": "^2.6.5",
+    "@changesets/cli": "^3.2.0",
     "@types/node": "^25.0.10",
     "lefthook": "^1.11.0",
     "tsdown": "^0.23.5",

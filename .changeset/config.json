@@ -1,0 +1,23 @@
+{
+  "$schema": "https://unpkg.com/@changesets/config@4.0.1/schema.json",
+  "changelog": "@changesets/cli/changelog",
+  "commit": false,
+  "format": false,
+  "fixed": [
+    [
+      "@aliou/pi-durable-ask-user",
+      "@aliou/pi-durable-inherited-instructions",
+      "@aliou/pi-durable-run-report",
+      "@aliou/pi-durable-session-title"
+    ]
+  ],
+  "linked": [],
+  "ignore": ["@aliou/pi-durable-testing"],
+  "access": "public",
+  "baseBranch": "main",
+  "updateInternalDependencies": "patch",
+  "privatePackages": {
+    "version": true,
+    "tag": false
+  }
+}

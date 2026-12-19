@@ -1,0 +1,109 @@
+name: Release
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  release:
+    name: Prepare release or publish tag
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_branch == 'main') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Get release info
+        id: release-info
+        run: |
+          pnpm changeset status --output=release.json
+          node <<'NODE'
+          const fs = require('node:fs');
+          const release = JSON.parse(fs.readFileSync('release.json', 'utf8'));
+          const releases = release.releases.filter(r => r.type !== 'none');
+          let version;
+          if (releases.length > 0) {
+            version = releases[0].newVersion;
+          } else {
+            version = undefined;
+            for (const dir of fs.readdirSync('packages')) {
+              const manifest = JSON.parse(fs.readFileSync(`packages/${dir}/package.json`, 'utf8'));
+              if (!manifest.private && (version === undefined || manifest.version < version)) {
+                version = manifest.version;
+              }
+            }
+          }
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\n`);
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `title=v${version}\n`);
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `commit=v${version}\n`);
+          NODE
+          rm -f release.json
+
+      - name: Create release PR
+        id: changesets
+        uses: changesets/action@v1
+        with:
+          version: pnpm changeset version
+          title: ${{ steps.release-info.outputs.title }}
+          commit: ${{ steps.release-info.outputs.commit }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create GitHub release
+        if: steps.changesets.outputs.hasChangesets == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.release-info.outputs.version }}
+          RUNNER_TEMP: ${{ runner.temp }}
+        run: |
+          TAG="v$VERSION"
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "Tag $TAG already exists"
+            exit 0
+          fi
+          node <<'NODE'
+          const fs = require('node:fs');
+          let notes = '';
+          for (const dir of fs.readdirSync('packages')) {
+            if (!fs.existsSync(`packages/${dir}/CHANGELOG.md`)) continue;
+            const pkg = JSON.parse(fs.readFileSync(`packages/${dir}/package.json`, 'utf8'));
+            const lines = fs.readFileSync(`packages/${dir}/CHANGELOG.md`, 'utf8').split('\n');
+            const start = lines.findIndex(line => line === `## ${process.env.VERSION}`);
+            if (start === -1) continue;
+            let end = lines.length;
+            for (let i = start + 1; i < lines.length; i++) {
+              if (lines[i].startsWith('## ')) { end = i; break; }
+            }
+            const body = lines.slice(start + 1, end).join('\n').trim();
+            if (body) notes += `## ${pkg.name}\n\n${body}\n\n`;
+          }
+          fs.writeFileSync(`${process.env.RUNNER_TEMP}/notes.md`, notes);
+          NODE
+          git tag "$TAG"
+          git push origin "$TAG"
+          gh release create "$TAG" --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
