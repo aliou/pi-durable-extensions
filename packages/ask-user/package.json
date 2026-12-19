@@ -1,6 +1,6 @@
 {
   "name": "@aliou/pi-durable-ask-user",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Ask durable structured questions and accept answers from any host surface",
   "license": "MIT",
   "type": "module",

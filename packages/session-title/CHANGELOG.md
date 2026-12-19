@@ -1,5 +1,11 @@
 # @aliou/pi-durable-session-title
 
+## 0.2.0
+
+### Minor Changes
+
+- 43f911c: Each extension now takes a configuration resolver instead of fixed options, so hosts can change model, timeout, and prompt configuration between operations without reinstalling the extension.
+
 ## 0.1.0
 
 ### Minor Changes
