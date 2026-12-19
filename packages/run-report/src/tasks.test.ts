@@ -250,11 +250,10 @@ describe("when the parent settles workers", () => {
       outcome: { status: "pending" },
     };
 
-    const { GenerateRunReportTask } = createRunReportTasks(
-      summaryModel,
-      classifierModel,
-      null,
-    );
+    const { GenerateRunReportTask } = createRunReportTasks(() => ({
+      model: summaryModel,
+      classifier: classifierModel,
+    }));
     await GenerateRunReportTask.definition.phases.collect(
       task,
       fakeRuntime(report, [
@@ -277,11 +276,10 @@ describe("when the parent settles workers", () => {
       outcome: { status: "completed", value: "partial" },
     };
 
-    const { GenerateRunReportTask } = createRunReportTasks(
-      summaryModel,
-      classifierModel,
-      null,
-    );
+    const { GenerateRunReportTask } = createRunReportTasks(() => ({
+      model: summaryModel,
+      classifier: classifierModel,
+    }));
     await GenerateRunReportTask.definition.phases.collect(
       task,
       fakeRuntime(report, [
@@ -323,11 +321,10 @@ describe("when the Harness restarts without a worker definition", () => {
       modelIds: ["source", "summary"],
       storage,
       configure: (registry) => {
-        const tasks = createRunReportTasks(
-          summaryModelRef,
-          classifierModelRef,
-          null,
-        );
+        const tasks = createRunReportTasks(() => ({
+          model: summaryModelRef,
+          classifier: classifierModelRef,
+        }));
         registry.install(
           defineExtension({
             name: RUN_REPORT_EXTENSION_NAME,

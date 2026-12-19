@@ -9,7 +9,7 @@ import {
   type AskUserOutput,
   AskUserOutput as AskUserOutputSchema,
   AskUserParameters,
-  type AskUserTimeout,
+  type AskUserTimeoutResolver,
   type Question,
 } from "./types";
 
@@ -69,7 +69,7 @@ function cancelled(
   };
 }
 
-export function createAskUserTool(timeout?: AskUserTimeout) {
+export function createAskUserTool(resolveTimeout?: AskUserTimeoutResolver) {
   return defineTool({
     name: "ask_user",
     description: DESCRIPTION,
@@ -103,15 +103,50 @@ export function createAskUserTool(timeout?: AskUserTimeout) {
         return cancelled(args.questions, true);
       }
 
-      const timeoutMs =
-        typeof timeout === "function"
-          ? await timeout(args.questions, context)
-          : timeout;
-      const askedAt = await api.memo("ask-user.asked-at", api.now(), context);
-      const expiresAt =
-        timeoutMs === undefined
-          ? undefined
-          : await api.memo("ask-user.expires-at", askedAt + timeoutMs, context);
+      const storedAskedAt = await api.memo<number>(
+        "ask-user.asked-at",
+        context,
+      );
+      let askedAt: number;
+      let expiresAt: number | undefined;
+      if (storedAskedAt !== undefined) {
+        askedAt = storedAskedAt;
+        expiresAt = await api.memo<number>("ask-user.expires-at", context);
+      } else {
+        const stored = await api.snapshot(
+          AskUserDoc,
+          api.conversationId,
+          context,
+        );
+        const asked = stored?.questions[questionId];
+        if (asked?.status === "pending") {
+          askedAt = Date.parse(asked.askedAt);
+          expiresAt =
+            asked.expiresAt === undefined
+              ? undefined
+              : Date.parse(asked.expiresAt);
+        } else {
+          const timeoutMs =
+            resolveTimeout === undefined
+              ? undefined
+              : await resolveTimeout(
+                  {
+                    conversationId: api.conversationId,
+                    questions: args.questions,
+                  },
+                  context,
+                );
+          askedAt = await api.memo("ask-user.asked-at", api.now(), context);
+          expiresAt =
+            timeoutMs === undefined
+              ? undefined
+              : await api.memo(
+                  "ask-user.expires-at",
+                  askedAt + timeoutMs,
+                  context,
+                );
+        }
+      }
       await api.commit(async (tx) => {
         const state = await tx.doc(AskUserDoc, api.conversationId);
         const asked: AskedQuestion = {

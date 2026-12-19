@@ -16,6 +16,7 @@ import { vol } from "memfs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createInheritedInstructionsExtension,
+  type ExtraFile,
   InheritedInstructions,
   PROJECT_INSTRUCTIONS_HEADER,
 } from "./index";
@@ -89,9 +90,9 @@ async function projectInstructions(
   conversation: OpenHarness["conversation"],
 ): Promise<string> {
   const sections = await systemSections(conversation);
-  const instructions = sections.find(
-    ([key]) => key === "project_instructions",
-  )?.[1];
+  const instructions = [...sections]
+    .reverse()
+    .find(([key]) => key === "project_instructions")?.[1];
   expect(sections).not.toHaveLength(0);
   expect(instructions).toBeDefined();
   return instructions as string;
@@ -154,9 +155,9 @@ describe("InheritedInstructions", () => {
     });
     const { conversation, harness } = await openHarness(
       "/repo",
-      createInheritedInstructionsExtension({
+      createInheritedInstructionsExtension(() => ({
         extraFiles: [{ path: "/shared/AGENTS.md" }],
-      }),
+      })),
     );
     await submit(conversation, "hi");
 
@@ -178,9 +179,9 @@ describe("InheritedInstructions", () => {
     });
     const { conversation, harness } = await openHarness(
       "/repo",
-      createInheritedInstructionsExtension({
+      createInheritedInstructionsExtension(() => ({
         extraFiles: [{ path: "/shared/AGENTS.md", position: "prepend" }],
-      }),
+      })),
     );
     await submit(conversation, "hi");
 
@@ -202,12 +203,12 @@ describe("InheritedInstructions", () => {
     });
     const { conversation, harness } = await openHarness(
       "/repo",
-      createInheritedInstructionsExtension({
+      createInheritedInstructionsExtension(() => ({
         extraFiles: [
           { path: "notes/extra.md" },
           { path: "shared/AGENTS.md", position: "prepend" },
         ],
-      }),
+      })),
     );
     await submit(conversation, "hi");
 
@@ -228,12 +229,12 @@ describe("InheritedInstructions", () => {
     makeTree({ "/repo/AGENTS.md": "repo rules" });
     const { conversation, harness } = await openHarness(
       "/repo",
-      createInheritedInstructionsExtension({
+      createInheritedInstructionsExtension(() => ({
         extraFiles: [
           { path: "./AGENTS.md", position: "prepend" },
           { path: "notes/../AGENTS.md" },
         ],
-      }),
+      })),
     );
     await submit(conversation, "hi");
 
@@ -251,9 +252,9 @@ describe("InheritedInstructions", () => {
     makeTree({ "/repo/AGENTS.md": "repo rules" });
     const { conversation, harness } = await openHarness(
       "/repo",
-      createInheritedInstructionsExtension({
+      createInheritedInstructionsExtension(() => ({
         extraFiles: [{ path: "missing.md" }],
-      }),
+      })),
     );
     await submit(conversation, "hi");
 
@@ -271,13 +272,13 @@ describe("InheritedInstructions", () => {
     });
     const { conversation, harness } = await openHarness(
       "/repo",
-      createInheritedInstructionsExtension({
+      createInheritedInstructionsExtension(() => ({
         extraFiles: [
           { path: "/shared/global/AGENTS.md", position: "prepend" },
           { path: "/repo/AGENTS.md", position: "prepend" },
           { path: "/shared/style/AGENTS.md" },
         ],
-      }),
+      })),
     );
     await submit(conversation, "hi");
 
@@ -297,9 +298,9 @@ describe("InheritedInstructions", () => {
     makeTree({ '/repo/a&b"c<d.md': "Keep <tags> & quotes" });
     const { conversation, harness } = await openHarness(
       "/repo",
-      createInheritedInstructionsExtension({
+      createInheritedInstructionsExtension(() => ({
         extraFiles: [{ path: 'a&b"c<d.md' }],
-      }),
+      })),
     );
     await submit(conversation, "hi");
 
@@ -313,10 +314,10 @@ describe("InheritedInstructions", () => {
     makeTree({ "/repo/NOTES.md": "note rules" });
     const { conversation, harness } = await openHarness(
       "/repo",
-      createInheritedInstructionsExtension({
+      createInheritedInstructionsExtension(() => ({
         candidates: ["NOTES.md"],
         header: "Notes:",
-      }),
+      })),
     );
     await submit(conversation, "hi");
 
@@ -355,11 +356,54 @@ describe("InheritedInstructions", () => {
     }
   });
 
+  it("resolves the configuration on each render", async () => {
+    makeTree({
+      "/repo/AGENTS.md": "repo rules",
+      "/shared/extra.md": "extra rules",
+    });
+    let configured: {
+      candidates?: readonly string[];
+      header?: string;
+      extraFiles?: readonly ExtraFile[];
+    } = {};
+    const { conversation, harness } = await openHarness(
+      "/repo",
+      createInheritedInstructionsExtension(() => configured),
+    );
+    await submit(conversation, "first");
+
+    const before = await projectInstructions(conversation);
+    expect(before).toContain(PROJECT_INSTRUCTIONS_HEADER);
+    expect(before).toContain("repo rules");
+    expect(before).not.toContain("extra rules");
+
+    configured = {
+      header: "Notes:",
+      extraFiles: [{ path: "/shared/extra.md", position: "prepend" }],
+    };
+    await submit(conversation, "second");
+    const after = await projectInstructions(conversation);
+    expect(after.startsWith("Notes:\n\n<project_instructions")).toBe(true);
+    const indexOf = (rules: string) => {
+      const index = after.indexOf(rules);
+      expect(index).toBeGreaterThanOrEqual(0);
+      return index;
+    };
+    expect(indexOf("extra rules")).toBeLessThan(indexOf("repo rules"));
+    expect(after.match(/repo rules/g)?.length).toBe(1);
+
+    configured = { candidates: ["MISSING.md"] };
+    await submit(conversation, "third");
+    const sections = await systemSections(conversation);
+    expect(sections.at(-1)).toEqual(["project_instructions", null]);
+    await harness.close(context);
+  });
+
   it("drops the header line when the header is empty", async () => {
     makeTree({ "/repo/AGENTS.md": "repo rules" });
     const { conversation, harness } = await openHarness(
       "/repo",
-      createInheritedInstructionsExtension({ header: "" }),
+      createInheritedInstructionsExtension(() => ({ header: "" })),
     );
     await submit(conversation, "hi");
 

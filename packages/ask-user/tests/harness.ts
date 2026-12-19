@@ -17,7 +17,7 @@ import {
 import { afterEach } from "vitest";
 import { createAskUserExtension } from "../src";
 import { createAskUserTool } from "../src/tool";
-import type { AskUserTimeout } from "../src/types";
+import type { AskUserTimeoutResolver } from "../src/types";
 import { questions } from "./questions";
 
 export { RestartableMemoryStorage };
@@ -31,7 +31,7 @@ export async function openHarness(
   ],
   options: {
     storage?: MemoryStorage;
-    timeout?: AskUserTimeout;
+    timeout?: AskUserTimeoutResolver;
     now?: () => number;
     interruptBeforePark?: () => void;
     viaExtension?: boolean;

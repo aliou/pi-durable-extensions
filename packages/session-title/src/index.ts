@@ -1,6 +1,7 @@
 import type { Context } from "@earendil-works/chord/context";
 import {
   AssistantEntry,
+  type ConversationId,
   type Cursor,
   defineExtension,
   type EntryId,
@@ -9,6 +10,7 @@ import {
   hook,
   hookTask,
   type ModelRef,
+  type Tx,
 } from "@earendil-works/pi-durable";
 import {
   SESSION_TITLE_EXTENSION_NAME,
@@ -46,12 +48,18 @@ async function hasPriorAnswer(api: HookApi, first: EntryId, context: Context) {
   return false;
 }
 
+export type SessionTitleOptions = { model?: ModelRef };
+
+export type SessionTitleOptionsResolver = (
+  input: { conversationId: ConversationId; tx: Tx },
+  context: Context,
+) => SessionTitleOptions | Promise<SessionTitleOptions>;
+
 export function createSessionTitleExtension(
-  options: { model?: ModelRef } = {},
+  resolveOptions: SessionTitleOptionsResolver = () => ({}),
 ) {
-  const { LaunchTitleTask, GenerateTitleTask } = createSessionTitleTasks(
-    options.model ?? null,
-  );
+  const { LaunchTitleTask, GenerateTitleTask } =
+    createSessionTitleTasks(resolveOptions);
   return defineExtension({
     name: SESSION_TITLE_EXTENSION_NAME,
     tools: [SetTitleTool],

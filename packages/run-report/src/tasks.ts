@@ -11,6 +11,7 @@ import {
   type TaskRuntime,
 } from "@earendil-works/pi-durable";
 import { compile } from "@earendil-works/pi-schema";
+import type { RunReportOptionsResolver } from "./index";
 import {
   CLASSIFY_RUN_OUTCOME_TASK_NAME,
   GENERATE_RUN_REPORT_TASK_NAME,
@@ -109,11 +110,7 @@ async function summarizationConversation(
   return id;
 }
 
-export function createRunReportTasks(
-  model: ModelRef,
-  classifier: ModelRef | null,
-  instructions: string | null,
-) {
+export function createRunReportTasks(resolveOptions: RunReportOptionsResolver) {
   const SummarizeRunTask = defineTask<SummarizeInput, { phase: "run" }, string>(
     {
       name: SUMMARIZE_RUN_TASK_NAME,
@@ -444,6 +441,10 @@ export function createRunReportTasks(
           return;
         }
         await runtime.commit(async (tx) => {
+          const { model, classifier, instructions } = await resolveOptions(
+            { conversationId: runtime.conversationId, tx },
+            context,
+          );
           await tx.doc(
             RunReportDoc,
             runtime.conversationId,
@@ -466,8 +467,8 @@ export function createRunReportTasks(
               prompt: task.input.prompt,
               runEntryId: task.input.runEntryId,
               model,
-              classifier,
-              instructions,
+              classifier: classifier ?? null,
+              instructions: instructions ?? null,
             },
             {
               ownership: { kind: "conversation" },

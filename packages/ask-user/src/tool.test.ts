@@ -169,20 +169,22 @@ describe("ask_user tool", () => {
   });
 
   describe("when the deadline passes", () => {
-    it.each([
-      ["a number", 50],
-      [
-        "a function",
-        (received: typeof questions) => {
-          expect(received).toEqual(questions);
+    it("expires after the resolved timeout", async () => {
+      let now = 1_000;
+      const seen: { conversationId: unknown; questions: unknown }[] = [];
+      const opened = await open(undefined, {
+        timeout: (input) => {
+          seen.push({
+            conversationId: input.conversationId,
+            questions: input.questions,
+          });
           return 50;
         },
-      ],
-    ])("expires after %s", async (_name, timeout) => {
-      let now = 1_000;
-      const opened = await open(undefined, { timeout, now: () => now });
+        now: () => now,
+      });
       const submission = await submit(opened);
       const { questionId } = await pending(opened);
+      expect(seen).toEqual([{ conversationId: opened.root.id, questions }]);
       const beforeExpiry = await questionState(opened, questionId);
       assert(beforeExpiry, "the pending question should exist");
       expect(beforeExpiry.expiresAt).toBe(new Date(now + 50).toISOString());
@@ -231,7 +233,7 @@ describe("ask_user tool", () => {
       const interrupted = Promise.withResolvers<void>();
       let opened = await open(undefined, {
         storage,
-        timeout: 50,
+        timeout: () => 50,
         now: () => now,
         interruptBeforePark: () => {
           now += 25;
@@ -269,7 +271,7 @@ describe("ask_user tool", () => {
       const interrupted = Promise.withResolvers<void>();
       let opened = await open(undefined, {
         storage,
-        timeout: 50,
+        timeout: () => 50,
         now: () => now,
         interruptBeforePark: () => {
           now += 25;
@@ -299,6 +301,84 @@ describe("ask_user tool", () => {
         askedAt: asked.askedAt,
         expiresAt: asked.expiresAt,
       });
+    });
+
+    it("keeps the original deadline when the timeout is removed", async () => {
+      const storage = new RestartableMemoryStorage();
+      let now = 1_000;
+      const interrupted = Promise.withResolvers<void>();
+      let opened = await open(undefined, {
+        storage,
+        timeout: () => 50,
+        now: () => now,
+        interruptBeforePark: () => {
+          now += 25;
+          interrupted.resolve();
+        },
+      });
+      const submission = await submit(opened);
+      await interrupted.promise;
+      const { questionId, asked } = await pending(opened);
+      await opened.harness.close(context);
+      opened = await open([fauxAssistantMessage("Recovered")], {
+        storage,
+        timeout: () => undefined,
+        now: () => now,
+      });
+      const recovered = await opened.harness.submission(submission.id, context);
+      assert(recovered, "the submission should survive recovery");
+      const parked = await pending(opened);
+      expect(parked.asked).toEqual(asked);
+      now += 51;
+      opened.harness.resume();
+      await recovered.wait(context);
+      const expired = await questionState(opened, questionId);
+      assert(expired, "the expired question should exist");
+      expect(expired).toMatchObject({
+        status: "expired",
+        askedAt: asked.askedAt,
+        expiresAt: asked.expiresAt,
+      });
+    });
+
+    it("keeps an untimed question untimed when a timeout is configured later", async () => {
+      const storage = new RestartableMemoryStorage();
+      let now = 1_000;
+      const interrupted = Promise.withResolvers<void>();
+      let opened = await open(undefined, {
+        storage,
+        now: () => now,
+        interruptBeforePark: () => {
+          interrupted.resolve();
+        },
+      });
+      const submission = await submit(opened);
+      await interrupted.promise;
+      const { questionId, asked } = await pending(opened);
+      expect(asked.expiresAt).toBeUndefined();
+      await opened.harness.close(context);
+      opened = await open([fauxAssistantMessage("Recovered")], {
+        storage,
+        timeout: () => 50,
+        now: () => now,
+      });
+      const recovered = await opened.harness.submission(submission.id, context);
+      assert(recovered, "the submission should survive recovery");
+      const parked = await pending(opened);
+      expect(parked.asked).toEqual(asked);
+      now += 100;
+      opened.harness.resume();
+      await expect(
+        respond(opened, questionId, answers(["SQLite"])),
+      ).resolves.toBe("accepted");
+      await recovered.wait(context);
+      const answered = await questionState(opened, questionId);
+      assert(answered, "the answered question should exist");
+      expect(answered).toMatchObject({
+        status: "answered",
+        askedAt: asked.askedAt,
+      });
+      expect(answered.expiresAt).toBeUndefined();
     });
   });
 

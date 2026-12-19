@@ -11,7 +11,10 @@ import type {
 } from "@earendil-works/pi-ai";
 import type { MemoryStorage } from "@earendil-works/pi-durable";
 import { afterEach, expect } from "vitest";
-import { createRunReportExtension } from "../src/index";
+import {
+  createRunReportExtension,
+  type RunReportOptionsResolver,
+} from "../src/index";
 import {
   classification,
   classifierModel,
@@ -24,6 +27,7 @@ type OpenOptions = {
   model?: typeof summaryModel;
   classifier?: typeof classifierModel | null;
   instructions?: string;
+  resolveConfiguration?: RunReportOptionsResolver;
   classify?: (
     input: ClassifierContext,
     signal: AbortSignal | undefined,
@@ -38,14 +42,17 @@ async function open(responses: FauxResponseStep[], options: OpenOptions = {}) {
     storage: options.storage,
     configure: (registry) => {
       registry.install(
-        createRunReportExtension({
-          model: options.model ?? summaryModel,
-          classifier:
-            options.classifier === null
-              ? undefined
-              : (options.classifier ?? classifierModel),
-          instructions: options.instructions,
-        }),
+        createRunReportExtension(
+          options.resolveConfiguration ??
+            (() => ({
+              model: options.model ?? summaryModel,
+              classifier:
+                options.classifier === null
+                  ? undefined
+                  : (options.classifier ?? classifierModel),
+              instructions: options.instructions,
+            })),
+        ),
       );
     },
   });

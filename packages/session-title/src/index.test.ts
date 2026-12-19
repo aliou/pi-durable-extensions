@@ -379,6 +379,101 @@ describe("session title", () => {
     }
   });
 
+  it("resolves the model at each admission", async () => {
+    const seen: string[] = [];
+    let configured: { model?: typeof namingModel } = { model: namingModel };
+    const opened = await openHarness(
+      [
+        (_request, _options, _state, model) => {
+          seen.push(model.id);
+          return titleCall("First title");
+        },
+        (_request, _options, _state, model) => {
+          seen.push(model.id);
+          return titleCall("Second title");
+        },
+      ],
+      { resolveConfiguration: () => configured },
+    );
+    try {
+      await launch(opened);
+      await idle(opened);
+      configured = {};
+      await launch(opened);
+      await idle(opened);
+
+      expect(seen).toEqual(["naming", "source"]);
+      await expect(state(opened)).resolves.toMatchObject({
+        title: "Second title",
+      });
+    } finally {
+      await opened.harness.close(context);
+    }
+  });
+
+  it("admits nothing when configuration resolution fails", async () => {
+    const opened = await openHarness([], {
+      resolveConfiguration: () => {
+        throw new Error("Configuration unavailable");
+      },
+    });
+    try {
+      await launch(opened);
+      await idle(opened);
+
+      await expect(state(opened)).resolves.toBeUndefined();
+      await expect(tasks(opened)).resolves.toHaveLength(0);
+      const launches = await opened.storage.scanTasks(
+        { kind: "session-title.launch" },
+        100,
+        undefined,
+        context,
+      );
+      expect(launches.items).toHaveLength(1);
+      expect(launches.items[0]?.state).toMatchObject({ status: "terminal" });
+    } finally {
+      await opened.harness.close(context);
+    }
+  });
+
+  it("keeps the resolved model after restarting with different options", async () => {
+    const storage = new RestartableMemoryStorage();
+    const seen: string[] = [];
+    let opened = await openHarness(
+      [
+        fauxAssistantMessage("Source answer"),
+        async (_request, options, _state, model) => {
+          seen.push(model.id);
+          await waitForSignal(options?.signal);
+          return titleCall("Interrupted title");
+        },
+      ],
+      { storage, model: namingModel },
+    );
+    try {
+      await submit(opened);
+      await expect.poll(() => seen).toEqual(["naming"]);
+      await opened.harness.close(context);
+      opened = await openHarness([titleCall("Recovered title")], {
+        storage,
+      });
+      opened.harness.resume();
+      await idle(opened);
+
+      await expect(state(opened)).resolves.toMatchObject({
+        title: "Recovered title",
+      });
+      const [naming] = await namingConversations(opened);
+      if (naming === undefined) throw new Error("Missing naming conversation");
+      const child = await opened.harness.conversation(naming.id, context);
+      const agent =
+        child === undefined ? undefined : await child.agent(context);
+      expect(agent?.model).toEqual(namingModel);
+    } finally {
+      await opened.harness.close(context);
+    }
+  });
+
   it.each([
     [
       "provider failure",

@@ -7,6 +7,7 @@ import {
   type TaskOutcome,
   type TaskRuntime,
 } from "@earendil-works/pi-durable";
+import type { SessionTitleOptionsResolver } from "./index";
 import {
   GENERATE_TITLE_TASK_NAME,
   SESSION_TITLE_EXTENSION_NAME,
@@ -70,7 +71,9 @@ async function finish(
   }, context);
 }
 
-export function createSessionTitleTasks(model: ModelRef | null) {
+export function createSessionTitleTasks(
+  resolveOptions: SessionTitleOptionsResolver,
+) {
   const GenerateTitleTask = defineTask<GenerateInput, GenerateState, null>({
     name: GENERATE_TITLE_TASK_NAME,
     version: 1,
@@ -131,10 +134,14 @@ export function createSessionTitleTasks(model: ModelRef | null) {
     phases: {
       launch: async (task, runtime, context) => {
         await runtime.commit(async (tx) => {
+          const { model } = await resolveOptions(
+            { conversationId: runtime.conversationId, tx },
+            context,
+          );
           const state = await tx.doc(SessionTitleDoc, runtime.conversationId);
           state.activeTaskId = await tx.createTask(
             GenerateTitleTask,
-            { prompt: task.input.prompt, model },
+            { prompt: task.input.prompt, model: model ?? null },
             {
               ownership: { kind: "conversation" },
               conversationId: runtime.conversationId,

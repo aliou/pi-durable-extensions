@@ -6,6 +6,8 @@ Generate a durable conversation title after the first successful agent answer. R
 
 Install the package in a pi-durable Harness registry. The host supplies models, providers, and credentials.
 
+The extension takes one configuration resolver. It runs when the first title is admitted, inside the admission transaction for the source conversation, and receives the source conversation's ID and the transaction. Fixed choices use a constant resolver; without a resolved `model`, the naming conversation uses the source conversation's agent model:
+
 ```ts
 import {
   createSessionTitleExtension,
@@ -13,9 +15,17 @@ import {
 } from "@aliou/pi-durable-session-title";
 
 registry.install(createSessionTitleExtension());
+
+registry.install(
+  createSessionTitleExtension((input, context) =>
+    readConfiguration(input.conversationId, input.tx, context),
+  ),
+);
 ```
 
-The naming conversation uses the source conversation's model. Pass `{ model }` to select a different titling model.
+A host can change its configuration source between conversations without reinstalling the extension. The resolved model is captured in the generation input, so a title keeps its original model through retries and recovery, including a restart with different options after admission.
+
+If the resolver throws, the admission fails and writes nothing: no document, no active task, no naming conversation. Recovery resolves the configuration again.
 
 ```ts
 const state = await harness.snapshot(SessionTitleDoc, conversation.id, context);

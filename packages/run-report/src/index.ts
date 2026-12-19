@@ -7,6 +7,7 @@ import {
   hook,
   hookTask,
   type ModelRef,
+  type Tx,
 } from "@earendil-works/pi-durable";
 import { RUN_REPORT_EXTENSION_NAME, RUN_REPORT_REQUEST_KIND } from "./names";
 import { buildRunReportPrompt } from "./prompt";
@@ -29,6 +30,11 @@ export type RunReportOptions = {
   instructions?: string;
 };
 
+export type RunReportOptionsResolver = (
+  input: { conversationId: ConversationId; tx: Tx },
+  context: Context,
+) => RunReportOptions | Promise<RunReportOptions>;
+
 export async function snapshotLatestRunReport(
   reader: DocumentReader,
   conversationId: ConversationId,
@@ -50,12 +56,10 @@ export async function snapshotLatestRunReport(
   );
 }
 
-export function createRunReportExtension(options: RunReportOptions) {
-  const tasks = createRunReportTasks(
-    options.model,
-    options.classifier ?? null,
-    options.instructions ?? null,
-  );
+export function createRunReportExtension(
+  resolveOptions: RunReportOptionsResolver,
+) {
+  const tasks = createRunReportTasks(resolveOptions);
   return defineExtension({
     name: RUN_REPORT_EXTENSION_NAME,
     tools: [SetSummaryTool],

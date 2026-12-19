@@ -6,6 +6,8 @@ Generate a durable report for every answered agent run: a plain-text summary and
 
 Install the package in a pi-durable Harness registry. The host supplies models, providers, and credentials. Select the required summarization model and, when outcome classification is needed, a classifier available through the host's pi-ai `Models` registry.
 
+The extension takes one configuration resolver. It runs once per report launch, inside the launch transaction after the duplicate guard, and receives the source conversation's ID and the transaction. Fixed choices use a constant resolver:
+
 ```ts
 import {
   createRunReportExtension,
@@ -14,21 +16,23 @@ import {
 } from "@aliou/pi-durable-run-report";
 
 registry.install(
-  createRunReportExtension({
+  createRunReportExtension(() => ({
     model: summaryModel,
-  }),
+  })),
 );
 ```
 
-By default, `model` also classifies each run's outcome in a separate parallel call. Pass `classifier` to use a dedicated decision model instead. Pass `instructions` to replace the summarization conversation's complete system instructions.
+The resolver returns the options for one report: `model`, an optional dedicated `classifier`, and optional `instructions`. Without `classifier`, `model` also classifies each run's outcome in a separate parallel call. `instructions` replaces the summarization conversation's complete system instructions.
 
 ```ts
-const extension = createRunReportExtension({
-  model: summaryModel,
-  classifier: outcomeClassifierModel,
-  instructions: "Call set_summary once with a plain-text summary of at most 200 characters.",
-});
+const extension = createRunReportExtension((input, context) =>
+  readConfiguration(input.conversationId, input.tx, context),
+);
 ```
+
+A host can change its configuration source between runs without reinstalling the extension. The resolved options are captured in the generation input, so a report keeps its original model, classifier, and instructions through retries and recovery, including a restart with different options after admission.
+
+If the resolver throws, the launch fails and writes nothing: no report document, no pointer move, no workers. Recovery resolves the configuration again.
 
 Custom instructions must preserve the `set_summary` output contract. The tool schema enforces a plain string containing non-whitespace text and at most 200 characters after trimming. The extension does not parse prose responses or repair an incompatible custom contract.
 

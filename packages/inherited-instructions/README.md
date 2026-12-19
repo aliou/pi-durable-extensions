@@ -36,20 +36,21 @@ const root = await harness.root(context, {
 
 ## Extra files
 
-Pass `extraFiles` to add files outside the working directory's ancestor chain, such as a global instructions file. Each file carries its own position: it renders with the same `<project_instructions path="...">` blocks, either before the inherited files (`"prepend"`) or after them (`"append"`, the default):
+The extension takes one configuration resolver. It runs on each section render, after the environment guard, and receives the conversation's ID; its returned `candidates`, `header`, and `extraFiles` apply to that render, with the defaults for absent fields. Fixed choices use a constant resolver. Pass `extraFiles` to add files outside the working directory's ancestor chain, such as a global instructions file. Each file carries its own position: it renders with the same `<project_instructions path="...">` blocks, either before the inherited files (`"prepend"`) or after them (`"append"`, the default):
 
 ```js
 import { homedir } from "node:os";
 import { createInheritedInstructionsExtension } from "@aliou/pi-durable-inherited-instructions";
 
-registry.install(createInheritedInstructionsExtension({
-  extraFiles: [
-    { path: join(homedir(), ".pi", "agent", "AGENTS.md"), position: "prepend" },
-    { path: "/shared/style-guide.md" },
-  ],
-}));
+registry.install(
+  createInheritedInstructionsExtension((input, context) =>
+    readConfiguration(input.conversationId, context),
+  ),
+);
 ```
+
+A host can change its configuration source between renders without reinstalling the extension. If the resolver throws, the render fails and the section keeps its previously rendered text; the failure is reported and the next render resolves again.
 
 Missing extra files are skipped. An extra file the walk also finds renders once, at its configured position. Configure different candidate names or header text with `candidates` and `header`.
 
-Without an environment (`HarnessOptions.env` unset, or a conversation without a cwd) the section renders nothing instead of failing.
+Without an environment (`HarnessOptions.env` unset, or a conversation without a cwd) the section renders nothing instead of failing, and the resolver does not run.

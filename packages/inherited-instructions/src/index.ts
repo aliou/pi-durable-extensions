@@ -1,5 +1,6 @@
 import type { Context } from "@earendil-works/chord/context";
 import {
+  type ConversationId,
   defineExtension,
   type PromptInput,
   section,
@@ -39,6 +40,11 @@ export type InheritedInstructionsOptions = {
   header?: string;
   extraFiles?: readonly ExtraFile[];
 };
+
+export type InheritedInstructionsOptionsResolver = (
+  input: { conversationId: ConversationId },
+  context: Context,
+) => InheritedInstructionsOptions | Promise<InheritedInstructionsOptions>;
 
 function escapeXmlAttribute(text: string): string {
   return text
@@ -105,11 +111,8 @@ function mergeFiles(
 }
 
 export function createInheritedInstructionsExtension(
-  options: InheritedInstructionsOptions = {},
+  resolveOptions: InheritedInstructionsOptionsResolver = () => ({}),
 ) {
-  const candidates = options.candidates ?? DEFAULT_CANDIDATES;
-  const header = options.header ?? PROJECT_INSTRUCTIONS_HEADER;
-  const extraFiles = options.extraFiles;
   return defineExtension({
     name: INHERITED_INSTRUCTIONS_EXTENSION_NAME,
     sections: [
@@ -118,6 +121,14 @@ export function createInheritedInstructionsExtension(
         async (input, context) => {
           const env = input.env;
           if (env === undefined) return undefined;
+          const {
+            candidates = DEFAULT_CANDIDATES,
+            header = PROJECT_INSTRUCTIONS_HEADER,
+            extraFiles,
+          } = await resolveOptions(
+            { conversationId: input.conversationId },
+            context,
+          );
           const inherited = await loadProjectContextFiles(
             env,
             { candidates },

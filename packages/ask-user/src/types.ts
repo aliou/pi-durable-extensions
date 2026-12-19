@@ -1,5 +1,5 @@
 import type { Context } from "@earendil-works/chord/context";
-import type { TaskId } from "@earendil-works/pi-durable";
+import type { ConversationId, TaskId } from "@earendil-works/pi-durable";
 import {
   arr,
   bool,
@@ -83,8 +83,9 @@ export type AskUserState = {
   questions: Record<string, AskedQuestion>;
 };
 
-export type AskUserTimeout =
-  | number
-  | ((questions: Question[], context: Context) => number | Promise<number>);
+export type AskUserTimeoutResolver = (
+  input: { conversationId: ConversationId; questions: readonly Question[] },
+  context: Context,
+) => number | undefined | Promise<number | undefined>;
 
 export type AnswerResult = "accepted" | "duplicate" | "not_found" | "invalid";

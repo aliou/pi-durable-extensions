@@ -17,7 +17,12 @@ import {
   tasks,
 } from "../tests/report";
 import "../tests/matchers";
-import { classification, summaryCall, summaryModel } from "../tests/models";
+import {
+  classification,
+  classifierModel,
+  summaryCall,
+  summaryModel,
+} from "../tests/models";
 
 const harness = harnessSuite();
 
@@ -109,6 +114,57 @@ describe("createRunReportExtension", () => {
     expect(agent.maxTurns).toBe(1);
     const sourceAgent = await opened.root.agent(context);
     expect(sourceAgent.tools).toEqual([]);
+  });
+
+  it("resolves the model and instructions at each launch", async () => {
+    const models: string[] = [];
+    let configured = { model: summaryModel, classifier: classifierModel };
+    const opened = await harness.open(
+      [
+        (_request, _options, _state, model) => {
+          models.push(model.id);
+          return summaryCall("First summary");
+        },
+        (_request, _options, _state, model) => {
+          models.push(model.id);
+          return summaryCall("Second summary");
+        },
+      ],
+      { resolveConfiguration: () => configured },
+    );
+
+    const firstEntryId = await launch(opened);
+    await idle(opened);
+    configured = {
+      model: { provider: "faux", modelId: "source" },
+      classifier: classifierModel,
+    };
+    const secondEntryId = await launch(opened);
+    await idle(opened);
+
+    expect(models).toEqual(["summary", "source"]);
+    const first = await report(opened, firstEntryId);
+    const second = await report(opened, secondEntryId);
+    expect(first?.summary.status).toBe("completed");
+    expect(second?.summary.status).toBe("completed");
+  });
+
+  it("creates no report when configuration resolution fails", async () => {
+    const opened = await harness.open([summaryCall("Unused summary")], {
+      resolveConfiguration: () => {
+        throw new Error("Configuration unavailable");
+      },
+    });
+
+    const runEntryId = await launch(opened);
+    await idle(opened);
+
+    const pointer = await latestPointer(opened);
+    expect(pointer).toBeUndefined();
+    const stored = await report(opened, runEntryId);
+    expect(stored).toBeUndefined();
+    const [launchTask] = await tasks(opened, "run-report.launch");
+    expect(launchTask?.state).toMatchObject({ status: "terminal" });
   });
 
   it("uses the configured summarization model", async () => {
@@ -268,6 +324,36 @@ describe("when a worker fails", () => {
 });
 
 describe("when the Harness restarts", () => {
+  it("keeps the resolved model after restarting with different options", async () => {
+    const storage = new RestartableMemoryStorage();
+    const seenModels: string[] = [];
+    let opened = await harness.open(
+      [
+        (_request, _options, _state, model) => {
+          seenModels.push(model.id);
+          return summaryCall("Interrupted summary");
+        },
+      ],
+      { storage },
+    );
+
+    const runEntryId = await launch(opened);
+    await expect.poll(() => seenModels).toEqual(["summary"]);
+    await harness.close();
+    opened = await harness.open([summaryCall("Recovered summary")], {
+      storage,
+      resolveConfiguration: () => ({
+        model: { provider: "faux", modelId: "source" },
+      }),
+    });
+    opened.harness.resume();
+    await idle(opened);
+
+    const recovered = await report(opened, runEntryId);
+    expect(recovered?.summary.status).toBe("completed");
+    expect(seenModels).toEqual(["summary"]);
+  });
+
   it("reuses the summarization conversation and request", async () => {
     const storage = new RestartableMemoryStorage();
     let opened = await harness.open(

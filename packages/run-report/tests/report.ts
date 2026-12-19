@@ -12,7 +12,10 @@ import type { Opened } from "./harness";
 import { classifierModel, summaryModel } from "./models";
 
 export const { LaunchRunReportTask, GenerateRunReportTask } =
-  createRunReportTasks(summaryModel, classifierModel, null);
+  createRunReportTasks(() => ({
+    model: summaryModel,
+    classifier: classifierModel,
+  }));
 
 export async function latestPointer(opened: Opened) {
   return opened.harness.snapshot(LatestRunReportDoc, opened.root.id, context);

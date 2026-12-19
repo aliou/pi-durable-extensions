@@ -13,7 +13,12 @@ import {
   createAskUserExtension,
 } from "@aliou/pi-durable-ask-user";
 
-registry.install(createAskUserExtension({ timeout: 60_000 }));
+registry.install(
+  createAskUserExtension({
+    timeout: (input) => (input.questions.length > 1 ? 60_000 : undefined),
+  }),
+);
+```
 
 const state = await harness.snapshot(AskUserDoc, conversation.id, context);
 const result = await answer(harness, conversation.id, {
@@ -46,7 +51,11 @@ watch?.start(async (call) => {
 
 A successful call returns `{ questions, answers }` as structured output. Aborting the call marks the question `cancelled`. A deadline marks it `expired` and returns `{ questions, answers: [], cancelled: true, expired: true }`. Late answers to either state return `duplicate`.
 
-Pass `timeout` as milliseconds or `(questions, context) => number | Promise<number>` when installing the extension. Without a timeout, questions wait indefinitely. The model cannot change the deadline.
+Pass `timeout` as a resolver when installing the extension. It receives the conversation's ID, the question batch, and the context, and returns the deadline in milliseconds or `undefined` for no deadline. Without a `timeout`, questions wait indefinitely. The model cannot change the deadline.
+
+The resolver runs once, before the question is first stored, and the resolved deadline — or its absence — is kept in the stored question. A resumed call reuses the original deadline without running the resolver again, so changing the timeout between processes neither extends nor removes a pending question's deadline. A resolver failure ends the call as an error before the question is stored; recovery resolves again while nothing is stored.
+
+A host can change its configuration source between questions without reinstalling the extension.
 
 ## Channels
 

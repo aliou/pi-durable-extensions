@@ -1,6 +1,6 @@
 import { defineExtension } from "@earendil-works/pi-durable";
 import { createAskUserTool } from "./tool";
-import type { AskUserTimeout } from "./types";
+import type { AskUserTimeoutResolver } from "./types";
 
 export { answer, askUserResponder } from "./answer";
 export { AskUserAnswer, AskUserDoc } from "./state";
@@ -11,13 +11,13 @@ export {
   AskUserOutput,
   AskUserParameters,
   type AskUserState,
-  type AskUserTimeout,
+  type AskUserTimeoutResolver,
   Question,
   QuestionOption,
 } from "./types";
 
 export function createAskUserExtension(
-  options: { timeout?: AskUserTimeout } = {},
+  options: { timeout?: AskUserTimeoutResolver } = {},
 ) {
   return defineExtension({
     name: "ask-user",

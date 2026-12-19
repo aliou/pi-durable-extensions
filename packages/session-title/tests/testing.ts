@@ -18,12 +18,16 @@ import {
 } from "@earendil-works/pi-durable";
 import { obj } from "@earendil-works/pi-schema";
 import { expect } from "vitest";
-import { createSessionTitleExtension, SessionTitleDoc } from "../src/index";
+import {
+  createSessionTitleExtension,
+  SessionTitleDoc,
+  type SessionTitleOptionsResolver,
+} from "../src/index";
 import { createSessionTitleTasks } from "../src/tasks";
 
 export const sourceModel = { provider: "faux", modelId: "source" };
 export const namingModel = { provider: "faux", modelId: "naming" };
-export const { LaunchTitleTask } = createSessionTitleTasks(null);
+export const { LaunchTitleTask } = createSessionTitleTasks(() => ({}));
 
 export { gate, RestartableMemoryStorage, waitForSignal };
 
@@ -42,10 +46,12 @@ export async function openHarness(
   {
     storage,
     model,
+    resolveConfiguration,
     tools,
   }: {
     storage?: MemoryStorage;
     model?: typeof namingModel;
+    resolveConfiguration?: SessionTitleOptionsResolver;
     tools?: ToolRegistration[];
   } = {},
 ) {
@@ -54,7 +60,11 @@ export async function openHarness(
     modelIds: ["source", "naming"],
     storage,
     configure: (registry) => {
-      registry.install(createSessionTitleExtension({ model }));
+      registry.install(
+        createSessionTitleExtension(
+          resolveConfiguration ?? (() => ({ model })),
+        ),
+      );
       if (tools !== undefined && tools.length > 0) {
         registry.install(
           defineExtension({ name: "session-title-test", tools }),
