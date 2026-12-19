@@ -1,6 +1,6 @@
 {
   "name": "@aliou/pi-durable-run-report",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Generate durable run reports with background summarization and outcome classification",
   "license": "MIT",
   "type": "module",
