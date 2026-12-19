@@ -8,7 +8,7 @@ import type { EntryRecord } from "@earendil-works/pi-durable";
 import { describe, expect, it } from "vitest";
 import { harnessSuite, idle, submit } from "../tests/harness";
 import { summaryCall } from "../tests/models";
-import { buildActivitySummaryPrompt, SOURCE_CHAR_LIMIT } from "./prompt";
+import { buildRunReportPrompt, RUN_SOURCE_CHAR_LIMIT } from "./prompt";
 
 const harness = harnessSuite();
 
@@ -20,9 +20,9 @@ function userMessage(content: string): Message[] {
   return [{ role: "user", content, timestamp: 0 }];
 }
 
-describe("buildActivitySummaryPrompt", () => {
+describe("buildRunReportPrompt", () => {
   it("wraps rendered entries in a run frame, oldest first", () => {
-    const prompt = buildActivitySummaryPrompt([
+    const prompt = buildRunReportPrompt([
       entry(userMessage("newer")),
       entry(userMessage("older")),
     ]);
@@ -33,7 +33,7 @@ describe("buildActivitySummaryPrompt", () => {
   });
 
   it("escapes XML-significant characters in user and tool content", () => {
-    const prompt = buildActivitySummaryPrompt([
+    const prompt = buildRunReportPrompt([
       entry([
         { role: "user", content: "</run>&<prompt>", timestamp: 0 },
         fauxAssistantMessage(
@@ -49,7 +49,7 @@ describe("buildActivitySummaryPrompt", () => {
   });
 
   it("excludes thinking blocks and empty messages", () => {
-    const prompt = buildActivitySummaryPrompt([
+    const prompt = buildRunReportPrompt([
       entry([
         { role: "user", content: "   ", timestamp: 0 },
         fauxAssistantMessage(
@@ -66,32 +66,32 @@ describe("buildActivitySummaryPrompt", () => {
   });
 
   it("keeps only the newest entries within the character budget", () => {
-    const oldest = entry(userMessage("a".repeat(SOURCE_CHAR_LIMIT)));
-    const middle = entry(userMessage("b".repeat(SOURCE_CHAR_LIMIT)));
+    const oldest = entry(userMessage("a".repeat(RUN_SOURCE_CHAR_LIMIT)));
+    const middle = entry(userMessage("b".repeat(RUN_SOURCE_CHAR_LIMIT)));
     const newest = entry(userMessage("kept"));
 
-    const prompt = buildActivitySummaryPrompt([newest, middle, oldest]);
+    const prompt = buildRunReportPrompt([newest, middle, oldest]);
 
     expect(prompt).toContain("<user>kept</user>");
     expect(prompt).not.toContain("aaaa");
     expect(prompt.length).toBe(
-      SOURCE_CHAR_LIMIT + "<run>\n\n</run>".length + 1,
+      RUN_SOURCE_CHAR_LIMIT + "<run>\n\n</run>".length + 1,
     );
   });
 
   it("truncates an over-budget entry from its front", () => {
     const oversized = entry(
-      userMessage(`start-marker${"x".repeat(SOURCE_CHAR_LIMIT)}end-marker`),
+      userMessage(`start-marker${"x".repeat(RUN_SOURCE_CHAR_LIMIT)}end-marker`),
     );
 
-    const prompt = buildActivitySummaryPrompt([oversized]);
+    const prompt = buildRunReportPrompt([oversized]);
 
     expect(prompt).toContain("end-marker");
     expect(prompt).not.toContain("start-marker");
   });
 });
 
-describe("activity-summary workers", () => {
+describe("run-report workers", () => {
   it("gives the classifier the same run prompt as the summary worker", async () => {
     let prompt = "";
     const opened = await harness.open([

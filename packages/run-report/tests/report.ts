@@ -1,19 +1,37 @@
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import type { EntryId } from "@earendil-works/pi-durable";
 import { assert } from "vitest";
-import { ActivitySummaryDoc } from "../src/index";
-import { createActivitySummaryTasks } from "../src/tasks";
+import {
+  LatestRunReportDoc,
+  RunReportDoc,
+  type RunReportState,
+  snapshotLatestRunReport,
+} from "../src/index";
+import { createRunReportTasks } from "../src/tasks";
 import type { Opened } from "./harness";
 import { classifierModel, summaryModel } from "./models";
 
-export const { LaunchSummaryTask } = createActivitySummaryTasks(
-  summaryModel,
-  classifierModel,
-  null,
-);
+export const { LaunchRunReportTask, GenerateRunReportTask } =
+  createRunReportTasks(summaryModel, classifierModel, null);
 
-export async function state(opened: Opened) {
-  return opened.harness.snapshot(ActivitySummaryDoc, opened.root.id, context);
+export async function latestPointer(opened: Opened) {
+  return opened.harness.snapshot(LatestRunReportDoc, opened.root.id, context);
+}
+
+export async function report(
+  opened: Opened,
+  runEntryId: EntryId,
+): Promise<Readonly<RunReportState> | undefined> {
+  return opened.harness.snapshot(
+    RunReportDoc,
+    opened.root.id,
+    String(runEntryId),
+    context,
+  );
+}
+
+export async function latestReport(opened: Opened) {
+  return snapshotLatestRunReport(opened.harness, opened.root.id, context);
 }
 
 export async function writeEntry(opened: Opened, content = "Recent request") {
@@ -46,7 +64,7 @@ export async function startLaunch(
   await opened.root.commit(
     async (tx) =>
       tx.createTask(
-        LaunchSummaryTask,
+        LaunchRunReportTask,
         { prompt, runEntryId },
         {
           ownership: { kind: "conversation" },

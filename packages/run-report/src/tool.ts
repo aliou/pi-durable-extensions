@@ -3,16 +3,16 @@ import {
   type ToolExecutionApi,
   type Tx,
 } from "@earendil-works/pi-durable";
-import { WRITE_SUMMARY_TASK_NAME } from "./names";
+import { SUMMARIZE_RUN_TASK_NAME } from "./names";
 import { SummaryResultDoc } from "./result";
-import { ActivitySummary, parseActivitySummary } from "./summary";
+import { parseRunReportSummary, RunReportSummary } from "./summary";
 
 async function summaryTarget(tx: Tx, api: ToolExecutionApi) {
   const summarizing = await tx.conversation(api.conversationId);
   if (summarizing?.owner === undefined)
     throw new Error("The summarization conversation has no owning task");
   const task = await tx.task(summarizing.owner.taskId);
-  if (task?.kind !== WRITE_SUMMARY_TASK_NAME)
+  if (task?.kind !== SUMMARIZE_RUN_TASK_NAME)
     throw new Error("The summarization conversation has no summary task");
   return task;
 }
@@ -20,12 +20,12 @@ async function summaryTarget(tx: Tx, api: ToolExecutionApi) {
 export const SetSummaryTool = defineTool({
   name: "set_summary",
   description: "Store a concise activity summary for the source run",
-  parameters: ActivitySummary,
+  parameters: RunReportSummary,
   deferred: true,
   executionMode: "sequential",
   replay: "safe",
   execute: async (args, api, context) => {
-    const summary = parseActivitySummary(args);
+    const summary = parseRunReportSummary(args);
     let stored = false;
     await api.commit(async (tx) => {
       const task = await summaryTarget(tx, api);

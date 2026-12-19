@@ -5,8 +5,8 @@ import {
   fauxToolCall,
 } from "@earendil-works/pi-ai";
 import { assert, describe, expect, it } from "vitest";
-import { launch, state, summarizationConversations } from "../tests/activity";
 import { harnessSuite, idle } from "../tests/harness";
+import { launch, report, summarizationConversations } from "../tests/report";
 
 const harness = harnessSuite();
 
@@ -30,9 +30,9 @@ describe("set_summary", () => {
       ),
     ]);
 
-    await launch(opened);
+    const runEntryId = await launch(opened);
     await idle(opened);
-    const current = await state(opened);
+    const current = await report(opened, runEntryId);
     const [child] = await summarizationConversations(opened);
     assert(child, "summarization conversation should exist");
     const conversation = await opened.harness.conversation(child.id, context);
@@ -47,10 +47,9 @@ describe("set_summary", () => {
       (entry.model ?? []).filter((message) => message.role === "toolResult"),
     );
 
-    expect(current?.latest).toMatchObject({
-      summary: "First summary",
-      runOutcome: "done",
-    });
+    assert(current?.summary.status === "completed");
+    expect(current.summary.value.text).toBe("First summary");
+    expect(current.outcome).toEqual({ status: "completed", value: "done" });
     expect(toolResults).toHaveLength(2);
     const [firstResult] = toolResults;
     assert(firstResult?.role === "toolResult");

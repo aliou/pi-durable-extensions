@@ -11,7 +11,7 @@ import type {
 } from "@earendil-works/pi-ai";
 import type { MemoryStorage } from "@earendil-works/pi-durable";
 import { afterEach, expect } from "vitest";
-import { createActivitySummaryExtension } from "../src/index";
+import { createRunReportExtension } from "../src/index";
 import {
   classification,
   classifierModel,
@@ -38,7 +38,7 @@ async function open(responses: FauxResponseStep[], options: OpenOptions = {}) {
     storage: options.storage,
     configure: (registry) => {
       registry.install(
-        createActivitySummaryExtension({
+        createRunReportExtension({
           model: options.model ?? summaryModel,
           classifier:
             options.classifier === null

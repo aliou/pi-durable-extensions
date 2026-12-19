@@ -4,7 +4,7 @@ import {
   fauxAssistantMessage,
   fauxToolCall,
 } from "@earendil-works/pi-ai";
-import type { ActivityRunOutcome } from "../src/index";
+import type { RunOutcome } from "../src/index";
 
 export const sourceModel = { provider: "faux", modelId: "source" };
 export const summaryModel = { provider: "faux", modelId: "summary" };
@@ -22,9 +22,7 @@ export const outcomeClassifier: ClassifierModel<"typesafe-system-one"> = {
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 };
 
-export function classification(
-  runOutcome: ActivityRunOutcome,
-): ClassifierResult {
+export function classification(runOutcome: RunOutcome): ClassifierResult {
   return {
     api: "typesafe-system-one",
     provider: "faux",

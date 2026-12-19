@@ -1,7 +1,7 @@
 {
-  "name": "@aliou/pi-durable-activity-summary",
+  "name": "@aliou/pi-durable-run-report",
   "version": "0.0.0",
-  "description": "Generate durable activity summaries with a background summarization agent",
+  "description": "Generate durable run reports with background summarization and outcome classification",
   "license": "MIT",
   "type": "module",
   "exports": {
@@ -18,7 +18,7 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/aliou/pi-durable-extensions",
-    "directory": "packages/activity-summary"
+    "directory": "packages/run-report"
   },
   "publishConfig": {
     "access": "public"

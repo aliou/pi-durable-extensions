@@ -1,12 +1,7 @@
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai";
 import { assert, describe, expect, it } from "vitest";
-import {
-  launch,
-  state,
-  summarizationConversations,
-  tasks,
-} from "../tests/activity";
+import { snapshotLatestRunReport } from "../src/index";
 import { waitForSignal } from "../tests/gates";
 import {
   harnessSuite,
@@ -14,13 +9,20 @@ import {
   RestartableMemoryStorage,
   submit,
 } from "../tests/harness";
+import {
+  latestPointer,
+  launch,
+  report,
+  summarizationConversations,
+  tasks,
+} from "../tests/report";
 import "../tests/matchers";
 import { classification, summaryCall, summaryModel } from "../tests/models";
 
 const harness = harnessSuite();
 
-describe("createActivitySummaryExtension", () => {
-  it("stores one summary and classified outcome per answered run", async () => {
+describe("createRunReportExtension", () => {
+  it("stores one report per answered run", async () => {
     const outcomes = ["done", "needs_input"] as const;
     let classificationIndex = 0;
     const opened = await harness.open(
@@ -38,35 +40,62 @@ describe("createActivitySummaryExtension", () => {
 
     await submit(opened);
     await idle(opened);
-    const first = await state(opened);
-    assert(first?.latest, "first activity should be stored");
-    expect(first.latest).toMatchObject({
-      summary: "Fixed connection timeouts",
-      runOutcome: "done",
-    });
+    const firstPointer = await latestPointer(opened);
+    const firstEntryId = firstPointer?.runEntryId;
+    assert(firstEntryId !== undefined && firstEntryId !== null);
+    const first = await report(opened, firstEntryId);
+    assert(first?.summary.status === "completed");
+    expect(first.summary.value.text).toBe("Fixed connection timeouts");
+    expect(first.outcome).toEqual({ status: "completed", value: "done" });
+
     await submit(opened, "Configure the client");
     await idle(opened);
-    const second = await state(opened);
-    assert(second?.latest, "second activity should be stored");
-
-    expect(second.latest).toMatchObject({
-      summary: "Asked which timeout to use",
-      runOutcome: "needs_input",
+    const secondPointer = await latestPointer(opened);
+    const secondEntryId = secondPointer?.runEntryId;
+    assert(secondEntryId !== undefined && secondEntryId !== null);
+    expect(secondEntryId).not.toBe(firstEntryId);
+    const second = await report(opened, secondEntryId);
+    assert(second?.summary.status === "completed");
+    expect(second.summary.value.text).toBe("Asked which timeout to use");
+    expect(second.outcome).toEqual({
+      status: "completed",
+      value: "needs_input",
     });
-    expect(second.latest.runEntryId).not.toBe(first.latest.runEntryId);
+    const firstAgain = await report(opened, firstEntryId);
+    expect(firstAgain).toEqual(first);
     expect(opened.faux.state.callCount).toBe(4);
-    await expect(tasks(opened, "activity-summary.run")).resolves.toHaveLength(
-      2,
+    await expect(tasks(opened, "run-report.generate")).resolves.toHaveLength(2);
+  });
+
+  it("exposes the latest report without task inspection", async () => {
+    const opened = await harness.open([summaryCall("Summarized the run")]);
+
+    const before = await snapshotLatestRunReport(
+      opened.harness,
+      opened.root.id,
+      context,
     );
+    expect(before).toBeUndefined();
+
+    const runEntryId = await launch(opened);
+    await idle(opened);
+
+    const pointer = await latestPointer(opened);
+    expect(pointer?.runEntryId).toBe(runEntryId);
+    const latest = await snapshotLatestRunReport(
+      opened.harness,
+      opened.root.id,
+      context,
+    );
+    assert(latest?.summary.status === "completed");
+    expect(latest.summary.value.text).toBe("Summarized the run");
+    expect(latest.outcome).toEqual({ status: "completed", value: "done" });
   });
 
   it("runs the summary worker in a dedicated child conversation", async () => {
-    const opened = await harness.open([
-      fauxAssistantMessage("Source answer"),
-      summaryCall("Summarized the run"),
-    ]);
+    const opened = await harness.open([summaryCall("Summarized the run")]);
 
-    await submit(opened);
+    await launch(opened);
     await idle(opened);
 
     const children = await summarizationConversations(opened);
@@ -86,7 +115,6 @@ describe("createActivitySummaryExtension", () => {
     const models: string[] = [];
     const opened = await harness.open(
       [
-        fauxAssistantMessage("Source answer"),
         (_request, _options, _state, model) => {
           models.push(model.id);
           return summaryCall("Summarized the run");
@@ -95,7 +123,7 @@ describe("createActivitySummaryExtension", () => {
       { model: summaryModel },
     );
 
-    await submit(opened);
+    await launch(opened);
     await idle(opened);
 
     expect(models).toEqual(["summary"]);
@@ -105,15 +133,6 @@ describe("createActivitySummaryExtension", () => {
     const models: string[] = [];
     const opened = await harness.open(
       [
-        fauxAssistantMessage("Source answer"),
-        (request, _options, _state, model) => {
-          models.push(model.id);
-          return JSON.stringify(request.messages[0]).includes(
-            "Classify the outcome",
-          )
-            ? fauxAssistantMessage("done")
-            : summaryCall("Summarized the run");
-        },
         (request, _options, _state, model) => {
           models.push(model.id);
           return JSON.stringify(request.messages[0]).includes(
@@ -126,29 +145,24 @@ describe("createActivitySummaryExtension", () => {
       { classifier: null },
     );
 
-    await submit(opened);
+    const runEntryId = await launch(opened);
     await idle(opened);
 
-    expect(models).toEqual(["summary", "summary"]);
+    expect(models).toEqual(["summary"]);
     expect(opened.classifications).toEqual([]);
-    const [outcome] = await tasks(opened, "activity-summary.classify");
-    expect(outcome?.state).toMatchObject({
+    const [classify] = await tasks(opened, "run-report.classify");
+    expect(classify?.state).toMatchObject({
       status: "terminal",
       outcome: { status: "completed", result: "done" },
     });
-    await expect(opened).toHaveActivity({
-      summary: "Summarized the run",
-      runOutcome: "done",
-      at: expect.any(String),
-      runEntryId: expect.any(Number),
-    });
+    const current = await report(opened, runEntryId);
+    expect(current?.outcome).toEqual({ status: "completed", value: "done" });
   });
 
   it("fully replaces the summarization instructions", async () => {
     let system = "";
     const opened = await harness.open(
       [
-        fauxAssistantMessage("Source answer"),
         (request) => {
           system = JSON.stringify(request.messages[0]);
           return summaryCall("Custom summary");
@@ -157,7 +171,7 @@ describe("createActivitySummaryExtension", () => {
       { instructions: "Use the custom output contract." },
     );
 
-    await submit(opened);
+    await launch(opened);
     await idle(opened);
 
     expect(system).toContain("Use the custom output contract.");
@@ -174,11 +188,11 @@ describe("createActivitySummaryExtension", () => {
 
     await submit(opened);
     await idle(opened);
-    const current = await state(opened);
 
-    expect(current).toBeUndefined();
-    await expect(tasks(opened, "activity-summary.launch")).resolves.toEqual([]);
-    await expect(tasks(opened, "activity-summary.run")).resolves.toEqual([]);
+    const pointer = await latestPointer(opened);
+    expect(pointer?.runEntryId ?? null).toBeNull();
+    await expect(tasks(opened, "run-report.launch")).resolves.toEqual([]);
+    await expect(tasks(opened, "run-report.generate")).resolves.toEqual([]);
     expect(opened.classifications).toHaveLength(0);
   });
 });
@@ -203,36 +217,24 @@ describe("when a worker fails", () => {
       summaryCall("x".repeat(201)),
       "Summary generation failed: turn_limit",
     ],
-  ])(
-    "preserves the previous activity after %s",
-    async (_name, response, message) => {
-      const opened = await harness.open([
-        summaryCall("Existing summary"),
-        response,
-      ]);
+  ])("marks the summary failed after %s", async (_name, response, message) => {
+    const opened = await harness.open([response]);
 
-      await launch(opened);
-      await idle(opened);
-      const existing = await state(opened);
-      await launch(opened);
-      await idle(opened);
-      const current = await state(opened);
+    const runEntryId = await launch(opened);
+    await idle(opened);
+    const current = await report(opened, runEntryId);
 
-      expect(current).toEqual({
-        latest: existing?.latest,
-        activeTaskId: null,
-        activeRunEntryId: null,
-      });
-      const generated = await tasks(opened, "activity-summary.write");
-      expect(generated.at(-1)?.state).toMatchObject({
-        status: "terminal",
-        outcome: {
-          status: "failed",
-          error: { message },
-        },
-      });
-    },
-  );
+    expect(current?.summary).toEqual({ status: "failed" });
+    expect(current?.outcome).toEqual({ status: "completed", value: "done" });
+    const generated = await tasks(opened, "run-report.summarize");
+    expect(generated.at(-1)?.state).toMatchObject({
+      status: "terminal",
+      outcome: {
+        status: "failed",
+        error: { message },
+      },
+    });
+  });
 
   it("keeps a successful summary when classification fails", async () => {
     const opened = await harness.open(
@@ -246,19 +248,16 @@ describe("when a worker fails", () => {
       },
     );
 
-    await launch(opened);
+    const runEntryId = await launch(opened);
     await idle(opened);
-    const current = await state(opened);
+    const current = await report(opened, runEntryId);
 
-    expect(current?.latest).toMatchObject({
-      summary: "Summary without an outcome",
-      runOutcome: null,
-    });
-    expect(current?.activeTaskId).toBeNull();
-    expect(current?.activeRunEntryId).toBeNull();
-    const [task] = await tasks(opened, "activity-summary.classify");
-    assert(task, "classifier task should exist");
-    expect(task.state).toMatchObject({
+    assert(current?.summary.status === "completed");
+    expect(current.summary.value.text).toBe("Summary without an outcome");
+    expect(current.outcome).toEqual({ status: "failed" });
+    const [classify] = await tasks(opened, "run-report.classify");
+    assert(classify, "classifier task should exist");
+    expect(classify.state).toMatchObject({
       status: "terminal",
       outcome: {
         status: "failed",
@@ -273,7 +272,6 @@ describe("when the Harness restarts", () => {
     const storage = new RestartableMemoryStorage();
     let opened = await harness.open(
       [
-        fauxAssistantMessage("Source answer"),
         async (_request, options) => {
           await waitForSignal(options?.signal);
           return summaryCall("Interrupted summary");
@@ -282,8 +280,8 @@ describe("when the Harness restarts", () => {
       { storage },
     );
 
-    await submit(opened);
-    await expect.poll(() => opened.faux.state.callCount).toBe(2);
+    const runEntryId = await launch(opened);
+    await expect.poll(() => opened.faux.state.callCount).toBe(1);
     const before = await summarizationConversations(opened);
     expect(before).toHaveLength(1);
     const [child] = before;
@@ -300,12 +298,11 @@ describe("when the Harness restarts", () => {
     });
     opened.harness.resume();
     await idle(opened);
-    const recovered = await state(opened);
+    const recovered = await report(opened, runEntryId);
 
-    expect(recovered?.latest).toMatchObject({
-      summary: "Recovered summary",
-      runOutcome: "done",
-    });
+    assert(recovered?.summary.status === "completed");
+    expect(recovered.summary.value.text).toBe("Recovered summary");
+    expect(recovered.outcome).toEqual({ status: "completed", value: "done" });
     const conversations = await summarizationConversations(opened);
     expect(conversations).toEqual(before);
     const after = await storage.scanSubmissions(
@@ -317,14 +314,5 @@ describe("when the Harness restarts", () => {
     expect(after.items.map((submission) => submission.id)).toEqual(
       submissions.items.map((submission) => submission.id),
     );
-    const [classified] = await tasks(opened, "activity-summary.classify");
-    assert(classified, "classifier task should exist");
-    expect(classified.state).toMatchObject({
-      status: "terminal",
-      outcome: {
-        status: "completed",
-        result: "done",
-      },
-    });
   });
 });

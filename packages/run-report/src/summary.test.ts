@@ -1,10 +1,10 @@
 import { compile } from "@earendil-works/pi-schema";
 import { describe, expect, it } from "vitest";
-import { ActivitySummary, parseActivitySummary } from "./summary";
+import { parseRunReportSummary, RunReportSummary } from "./summary";
 
-describe("parseActivitySummary", () => {
+describe("parseRunReportSummary", () => {
   it("trims surrounding whitespace", () => {
-    const result = parseActivitySummary({ summary: "  Fixed recovery  " });
+    const result = parseRunReportSummary({ summary: "  Fixed recovery  " });
 
     expect(result).toEqual({ summary: "Fixed recovery" });
   });
@@ -12,20 +12,20 @@ describe("parseActivitySummary", () => {
   it("accepts exactly 200 characters", () => {
     const text = "x".repeat(200);
 
-    expect(parseActivitySummary({ summary: text })).toEqual({ summary: text });
+    expect(parseRunReportSummary({ summary: text })).toEqual({ summary: text });
   });
 
   it.each(["", "   ", "x".repeat(201)])(
     "rejects invalid text %j",
     (summary) => {
-      expect(() => parseActivitySummary({ summary })).toThrow(TypeError);
+      expect(() => parseRunReportSummary({ summary })).toThrow(TypeError);
     },
   );
 });
 
-describe("ActivitySummary schema", () => {
+describe("RunReportSummary schema", () => {
   it("accepts only plain string summaries", () => {
-    const check = compile(ActivitySummary).check;
+    const check = compile(RunReportSummary).check;
 
     expect(check({ summary: "Plain text" })).toBe(true);
     expect(check({ summary: { text: "Structured text" } })).toBe(false);
