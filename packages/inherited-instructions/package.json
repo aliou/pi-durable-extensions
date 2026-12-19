@@ -33,11 +33,11 @@
     "prepack": "pnpm build"
   },
   "dependencies": {
-    "@earendil-works/chord": "catalog:",
-    "@earendil-works/pi-durable": "catalog:"
+    "@earendil-works/chord": "^1.10.0",
+    "@earendil-works/pi-durable": "^1.10.0"
   },
   "devDependencies": {
-    "@earendil-works/pi-ai": "catalog:",
+    "@earendil-works/pi-ai": "^1.10.0",
     "@golevelup/ts-vitest": "^4.0.1",
     "memfs": "^4.80.0",
     "vitest": "^5.1.0",

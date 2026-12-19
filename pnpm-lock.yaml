@@ -4,20 +4,11 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
-catalogs:
-  default:
-    '@earendil-works/chord':
-      specifier: ^1.10.0
-      version: 1.10.0
-    '@earendil-works/pi-ai':
-      specifier: ^1.10.0
-      version: 1.10.0
-    '@earendil-works/pi-durable':
-      specifier: ^1.10.0
-      version: 1.10.0
-    '@earendil-works/pi-schema':
-      specifier: ^1.10.0
-      version: 1.10.0
+overrides:
+  '@earendil-works/chord': ^1.10.0
+  '@earendil-works/pi-ai': ^1.10.0
+  '@earendil-works/pi-durable': ^1.10.0
+  '@earendil-works/pi-schema': ^1.10.0
 
 importers:
 
@@ -41,67 +32,70 @@ importers:
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
 
   packages/ask-user:
     dependencies:
       '@earendil-works/chord':
-        specifier: 'catalog:'
+        specifier: ^1.10.0
         version: 1.10.0(ws@8.22.1)
       '@earendil-works/pi-durable':
-        specifier: 'catalog:'
+        specifier: ^1.10.0
         version: 1.10.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.22.1)
       '@earendil-works/pi-schema':
-        specifier: 'catalog:'
+        specifier: ^1.10.0
         version: 1.10.0
     devDependencies:
       '@aliou/pi-durable-testing':
         specifier: workspace:*
         version: link:../testing
       '@earendil-works/pi-ai':
-        specifier: 'catalog:'
+        specifier: ^1.10.0
         version: 1.10.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.22.1)
       vitest:
         specifier: ^5.1.0
-        version: 5.1.0(@types/node@25.9.9)(vite@8.3.6(@types/node@25.9.9))
+        version: 5.1.0(@types/node@25.9.9)(vite@8.3.6(@types/node@25.9.9)(yaml@2.9.1))
 
   packages/inherited-instructions:
     dependencies:
       '@earendil-works/chord':
-        specifier: 'catalog:'
+        specifier: ^1.10.0
         version: 1.10.0(ws@8.22.1)
       '@earendil-works/pi-durable':
-        specifier: 'catalog:'
+        specifier: ^1.10.0
         version: 1.10.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.22.1)
     devDependencies:
       '@aliou/pi-durable-testing':
         specifier: workspace:*
         version: link:../testing
       '@earendil-works/pi-ai':
-        specifier: 'catalog:'
+        specifier: ^1.10.0
         version: 1.10.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.22.1)
       '@golevelup/ts-vitest':
         specifier: ^4.0.1
-        version: 4.0.1(vitest@5.1.0(@types/node@25.9.9)(vite@8.3.6(@types/node@25.9.9)))
+        version: 4.0.1(vitest@5.1.0(@types/node@25.9.9)(vite@8.3.6(@types/node@25.9.9)(yaml@2.9.1)))
       memfs:
         specifier: ^4.80.0
         version: 4.80.0
       vitest:
         specifier: ^5.1.0
-        version: 5.1.0(@types/node@25.9.9)(vite@8.3.6(@types/node@25.9.9))
+        version: 5.1.0(@types/node@25.9.9)(vite@8.3.6(@types/node@25.9.9)(yaml@2.9.1))
 
   packages/run-report:
     dependencies:
       '@earendil-works/chord':
-        specifier: 'catalog:'
+        specifier: ^1.10.0
         version: 1.10.0(ws@8.22.1)
       '@earendil-works/pi-ai':
-        specifier: 'catalog:'
+        specifier: ^1.10.0
         version: 1.10.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.22.1)
       '@earendil-works/pi-durable':
-        specifier: 'catalog:'
+        specifier: ^1.10.0
         version: 1.10.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.22.1)
       '@earendil-works/pi-schema':
-        specifier: 'catalog:'
+        specifier: ^1.10.0
         version: 1.10.0
     devDependencies:
       '@aliou/pi-durable-testing':
@@ -109,21 +103,21 @@ importers:
         version: link:../testing
       vitest:
         specifier: ^5.1.0
-        version: 5.1.0(@types/node@25.9.9)(vite@8.3.6(@types/node@25.9.9))
+        version: 5.1.0(@types/node@25.9.9)(vite@8.3.6(@types/node@25.9.9)(yaml@2.9.1))
 
   packages/session-title:
     dependencies:
       '@earendil-works/chord':
-        specifier: 'catalog:'
+        specifier: ^1.10.0
         version: 1.10.0(ws@8.22.1)
       '@earendil-works/pi-ai':
-        specifier: 'catalog:'
+        specifier: ^1.10.0
         version: 1.10.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.22.1)
       '@earendil-works/pi-durable':
-        specifier: 'catalog:'
+        specifier: ^1.10.0
         version: 1.10.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.22.1)
       '@earendil-works/pi-schema':
-        specifier: 'catalog:'
+        specifier: ^1.10.0
         version: 1.10.0
     devDependencies:
       '@aliou/pi-durable-testing':
@@ -131,18 +125,18 @@ importers:
         version: link:../testing
       vitest:
         specifier: ^5.1.0
-        version: 5.1.0(@types/node@25.9.9)(vite@8.3.6(@types/node@25.9.9))
+        version: 5.1.0(@types/node@25.9.9)(vite@8.3.6(@types/node@25.9.9)(yaml@2.9.1))
 
   packages/testing:
     devDependencies:
       '@earendil-works/chord':
-        specifier: 'catalog:'
+        specifier: ^1.10.0
         version: 1.10.0(ws@8.22.1)
       '@earendil-works/pi-ai':
-        specifier: 'catalog:'
+        specifier: ^1.10.0
         version: 1.10.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.22.1)
       '@earendil-works/pi-durable':
-        specifier: 'catalog:'
+        specifier: ^1.10.0
         version: 1.10.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.22.1)
       typescript:
         specifier: ^5.9.3
@@ -1358,6 +1352,11 @@ packages:
       utf-8-validate:
         optional: true
 
+  yaml@2.9.1:
+    resolution: {integrity: sha512-3NxN8+78OdzbT7C/WjGsyfPAtJaN3FNDsWxv7Y7mcDsT/oOmgW8BpyQQFFBnvZE3j9Y2Sdz1ULFLezL7Eb2yFw==}
+    engines: {node: '>= 14.6'}
+    hasBin: true
+
   yuku@0.25.0:
     resolution: {integrity: sha512-iAlHlpPmcjRqUauDkW9xF33b+jsUzTrrv49FfPLBNxEAUWuU7XN8tBUGjBHYPCEF/d3632MhG6GjCZutecA8Ng==}
     engines: {node: '>=16.4.0'}
@@ -1687,9 +1686,9 @@ snapshots:
 
   '@earendil-works/pi-telemetry@1.10.0': {}
 
-  '@golevelup/ts-vitest@4.0.1(vitest@5.1.0(@types/node@25.9.9)(vite@8.3.6(@types/node@25.9.9)))':
+  '@golevelup/ts-vitest@4.0.1(vitest@5.1.0(@types/node@25.9.9)(vite@8.3.6(@types/node@25.9.9)(yaml@2.9.1)))':
     dependencies:
-      vitest: 5.1.0(@types/node@25.9.9)(vite@8.3.6(@types/node@25.9.9))
+      vitest: 5.1.0(@types/node@25.9.9)(vite@8.3.6(@types/node@25.9.9)(yaml@2.9.1))
 
   '@google/genai@3.6.1':
     dependencies:
@@ -1970,14 +1969,14 @@ snapshots:
 
   '@types/retry@0.12.0': {}
 
-  '@vitest/mocker@5.1.0(vite@8.3.6(@types/node@25.9.9))':
+  '@vitest/mocker@5.1.0(vite@8.3.6(@types/node@25.9.9)(yaml@2.9.1))':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       '@vitest/spy': 5.1.0
       estree-walker: 3.0.3
       magic-string: 1.4.5
     optionalDependencies:
-      vite: 8.3.6(@types/node@25.9.9)
+      vite: 8.3.6(@types/node@25.9.9)(yaml@2.9.1)
 
   '@vitest/spy@5.1.0': {}
 
@@ -2435,7 +2434,7 @@ snapshots:
 
   verkit@0.5.0: {}
 
-  vite@8.3.6(@types/node@25.9.9):
+  vite@8.3.6(@types/node@25.9.9)(yaml@2.9.1):
     dependencies:
       lightningcss: 1.33.0
       picomatch: 4.0.7
@@ -2445,11 +2444,12 @@ snapshots:
     optionalDependencies:
       '@types/node': 25.9.9
       fsevents: 2.3.3
+      yaml: 2.9.1
 
-  vitest@5.1.0(@types/node@25.9.9)(vite@8.3.6(@types/node@25.9.9)):
+  vitest@5.1.0(@types/node@25.9.9)(vite@8.3.6(@types/node@25.9.9)(yaml@2.9.1)):
     dependencies:
       '@types/chai': 5.2.3
-      '@vitest/mocker': 5.1.0(vite@8.3.6(@types/node@25.9.9))
+      '@vitest/mocker': 5.1.0(vite@8.3.6(@types/node@25.9.9)(yaml@2.9.1))
       chai: 6.3.0
       es-module-lexer: 2.3.2
       expect-type: 1.4.0
@@ -2460,7 +2460,7 @@ snapshots:
       tinybench: 6.2.3
       tinyexec: 1.3.1
       tinyglobby: 0.2.17
-      vite: 8.3.6(@types/node@25.9.9)
+      vite: 8.3.6(@types/node@25.9.9)(yaml@2.9.1)
       why-is-node-running: 3.2.1
     optionalDependencies:
       '@types/node': 25.9.9
@@ -2472,6 +2472,8 @@ snapshots:
   why-is-node-running@3.2.1: {}
 
   ws@8.22.1: {}
+
+  yaml@2.9.1: {}
 
   yuku@0.25.0:
     optionalDependencies:

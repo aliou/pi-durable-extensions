@@ -33,12 +33,12 @@
     "prepack": "pnpm build"
   },
   "dependencies": {
-    "@earendil-works/chord": "catalog:",
-    "@earendil-works/pi-durable": "catalog:",
-    "@earendil-works/pi-schema": "catalog:"
+    "@earendil-works/chord": "^1.10.0",
+    "@earendil-works/pi-durable": "^1.10.0",
+    "@earendil-works/pi-schema": "^1.10.0"
   },
   "devDependencies": {
-    "@earendil-works/pi-ai": "catalog:",
+    "@earendil-works/pi-ai": "^1.10.0",
     "vitest": "^5.1.0",
     "@aliou/pi-durable-testing": "workspace:*"
   }
