@@ -1,0 +1,46 @@
+{
+  "name": "@aliou/pi-durable-artifacts",
+  "version": "0.1.0",
+  "description": "Publish durable, versioned artifacts from an agent's environment",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/aliou/pi-durable-extensions",
+    "directory": "packages/artifacts"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "check": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "prepack": "pnpm build"
+  },
+  "dependencies": {
+    "@earendil-works/chord": "^1.10.0",
+    "@earendil-works/pi-durable": "^1.10.0",
+    "@earendil-works/pi-schema": "^1.10.0",
+    "mime": "^4.0.7"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.0",
+    "@aliou/pi-durable-testing": "workspace:*",
+    "@earendil-works/pi-ai": "^1.10.0"
+  }
+}
