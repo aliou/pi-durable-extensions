@@ -29,6 +29,7 @@
     "format": "biome check --write",
     "deps:check": "node scripts/check-dep-versions.mjs",
     "deps:fix": "node scripts/check-dep-versions.mjs --write",
+    "release:check": "node scripts/check-fixed-versions.mjs",
     "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && lefthook install || true"
   },
   "packageManager": "pnpm@11.28.10"

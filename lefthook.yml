@@ -4,5 +4,7 @@ pre-commit:
       run: pnpm lint
     deps:
       run: pnpm deps:check
+    release:
+      run: pnpm release:check
     typecheck:
       run: pnpm build && pnpm typecheck
