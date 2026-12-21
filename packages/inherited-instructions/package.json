@@ -1,6 +1,6 @@
 {
   "name": "@aliou/pi-durable-inherited-instructions",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Load inherited instruction files from the working directory's ancestors as project instructions",
   "license": "MIT",
   "type": "module",

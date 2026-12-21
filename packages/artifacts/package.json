@@ -1,6 +1,6 @@
 {
   "name": "@aliou/pi-durable-artifacts",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "description": "Publish durable, versioned artifacts from an agent's environment",
   "license": "MIT",
   "type": "module",

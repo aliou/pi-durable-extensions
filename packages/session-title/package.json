@@ -1,6 +1,6 @@
 {
   "name": "@aliou/pi-durable-session-title",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Generate durable conversation titles with a background naming agent",
   "license": "MIT",
   "type": "module",
