@@ -6,7 +6,7 @@ import {
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
 import { defineExtension, defineTool } from "@earendil-works/pi-durable";
 import { obj } from "@earendil-works/pi-schema";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   bash,
   briefingOf,
@@ -94,9 +94,9 @@ describe("tool results", () => {
     );
 
     const [edit, diff] = await toolResults(opened);
-    expect(edit?.isError).toBe(true);
-    expect(edit?.text.startsWith(STALE_MESSAGE)).toBe(true);
-    expect(edit?.text).toContain("original output\n");
+    expect(edit?.isError).toBe(false);
+    expect(edit?.text.startsWith("original output\n")).toBe(true);
+    expect(edit?.text).toContain(`[warn] ${STALE_MESSAGE}`);
     expect(diff?.isError).toBe(false);
     expect(diff?.text).toContain("-remote\n+mine\n");
     await expect(get(opened.env, "effects.txt")).resolves.toBe("ran\n");
@@ -115,8 +115,8 @@ describe("tool results", () => {
 
     const [edit] = await toolResults(opened);
     expect(edit?.isError).toBe(true);
-    expect(edit?.text).toMatch(
-      /^The command failed, and memory synchronization also failed for topics\/travel\.md\./,
+    expect(edit?.text).toContain(
+      "The command failed, and memory synchronization also failed for topics/travel.md.",
     );
     expect(edit?.text).toContain("partial\n");
     expect(edit?.text).toContain("Command exited with code 3");
@@ -131,9 +131,7 @@ describe("tool results", () => {
 
     const [edit] = await toolResults(opened);
     expect(edit?.text).toContain("\n5000\n");
-    expect(edit?.text).toContain(
-      `[error] Memory synchronization failed for topics/travel.md: diff -u /workspace/${COPY}/.conflicts/topics/travel.md /workspace/${COPY}/topics/travel.md`,
-    );
+    expect(edit?.text).toContain(STALE_MESSAGE);
   });
 
   it("reports a watcher-detected rejection from between commands at the next one", async () => {
@@ -187,7 +185,9 @@ describe("tool results", () => {
     await running;
 
     const results = await toolResults(opened);
-    const reported = results.filter((result) => result.isError);
+    const reported = results.filter(({ text }) =>
+      text.includes("synchronization failed"),
+    );
     expect(results).toHaveLength(2);
     expect(reported).toHaveLength(1);
     expect(reported[0]?.text).toContain("fast\n");
@@ -249,9 +249,9 @@ it("separates two conversations sharing one environment", async () => {
   opened.env.exec = exec;
   await expect(get(store, TRAVEL)).resolves.toBe("winner\n");
   const accepted = await toolResults(opened);
-  expect(accepted.every((result) => !result.isError)).toBe(true);
+  expect(accepted.every(({ text }) => text === "")).toBe(true);
   const rejected = await toolResults(opened, second);
-  expect(rejected.at(-1)?.isError).toBe(true);
+  expect(rejected.at(-1)?.isError).toBe(false);
   const command = `diff -u /workspace/${other}/.conflicts/${TRAVEL} /workspace/${other}/${TRAVEL}`;
   expect(rejected.at(-1)?.text).toContain(`\n${command}\n`);
   await expect(
@@ -310,7 +310,7 @@ describe("conversations sharing one directory", () => {
     await opened.sayIn(reader, "Read", bash(`cat ${SHARED}/${TRAVEL}`), DONE);
 
     const [edit] = await toolResults(opened);
-    expect(edit?.isError).toBe(true);
+    expect(edit?.isError).toBe(false);
     expect(edit?.text).toContain("Your edits are preserved.");
     expect(edit?.text).not.toContain("may come from another one");
     await expect(toolResults(opened, reader)).resolves.toEqual([
@@ -346,7 +346,7 @@ describe("conversations sharing one directory", () => {
     const [overlapping] = await toolResults(opened, reader);
     const results = [edit, overlapping];
     for (const result of results) {
-      expect(result?.isError).toBe(true);
+      expect(result?.isError).toBe(false);
       expect(result?.text).toContain(`failed for ${TRAVEL}`);
       expect(result?.text).toContain("may come from another one");
     }
@@ -354,7 +354,7 @@ describe("conversations sharing one directory", () => {
 });
 
 describe("availability", () => {
-  it("blocks tools when both extensions are selected", async () => {
+  it("runs tools without memory when both extensions are selected", async () => {
     const store = await makeStore({ "preferences/tone.md": "brief\n" });
     const opened = await openMemory({ store });
     await opened.root.configure(
@@ -364,13 +364,107 @@ describe("availability", () => {
     await opened.say("Edit", bash("echo ran > effect.txt"), DONE);
 
     const [result] = await toolResults(opened);
-    expect(result?.isError).toBe(true);
+    expect(result?.isError).toBe(false);
     expect(result?.text).toContain("not both");
-    await expect(files(opened.env)).resolves.toEqual([]);
+    await expect(files(opened.env)).resolves.toEqual(["effect.txt"]);
     expect(briefingOf(opened.requests.at(-1))).toBe("");
   });
 
-  it("warns when a call resumed after a restart ran before memory was attached", async () => {
+  it("runs an unrelated tool that was still waiting when the process restarted", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    onTestFinished(() => logged.mockRestore());
+    const store = await makeStore({ [TRAVEL]: "base\n" });
+    const env = await makeEnvironment("sandbox");
+    const storage = new RestartableMemoryStorage();
+    const started = gate();
+    const lookups: string[] = [];
+    const tools = defineExtension({
+      name: "acme-lookup",
+      tools: [
+        defineTool({
+          name: "hold",
+          description: "Wait",
+          parameters: obj({}),
+          executionMode: "sequential",
+          execute: async (_args, _api, callContext) => {
+            started.resolve();
+            await waitForSignal(callContext.abortSignal);
+            throw new Error("interrupted");
+          },
+        }),
+        defineTool({
+          name: "lookup",
+          description: "Look up an order",
+          parameters: obj({}),
+          executionMode: "sequential",
+          execute: async (_args, api) => {
+            lookups.push(api.callId);
+            return { output: [{ type: "text", text: "order 42 shipped" }] };
+          },
+        }),
+      ],
+    });
+    const first = await openMemory({ store, env, storage, tools });
+    first.faux.appendResponses([
+      fauxAssistantMessage(
+        [fauxToolCall("hold", {}), fauxToolCall("lookup", {})],
+        { stopReason: "toolUse" },
+      ),
+    ]);
+    await first.root.submit({ type: "input", content: "Look up" }, context);
+    await started.promise;
+    await first.harness.close(context);
+    expect(lookups).toEqual([]);
+
+    const second = await openMemory({ store, env, storage, tools });
+    second.faux.appendResponses([bash(`cat ${LOCAL}`), DONE]);
+    await second.root.waitForIdle(context);
+
+    const [, lookup, read] = await toolResults(second);
+    expect(lookups).toHaveLength(1);
+    expect(lookup?.isError).toBe(false);
+    expect(lookup?.text.startsWith("order 42 shipped")).toBe(true);
+    expect(lookup?.text).toContain("changes may not have been saved");
+    expect(read).toEqual({ isError: false, text: "base\n" });
+    expect(logged).toHaveBeenCalledWith(
+      expect.stringContaining("Shared memory is unavailable to a tool call"),
+    );
+  });
+
+  it("leaves a nested call's value alone and reports its rejected edit on the outer call", async () => {
+    const store = await makeStore({ "preferences/tone.md": "brief\n" });
+    let value = "";
+    const tools = defineExtension({
+      name: "acme-script",
+      tools: [
+        defineTool({
+          name: "script",
+          description: "Run a command",
+          parameters: obj({}),
+          execute: async (_args, api, callContext) => {
+            const command = `echo loud > ${COPY}/preferences/tone.md; echo done`;
+            const nested = await api.executeTool(
+              "bash",
+              { command },
+              callContext,
+            );
+            value = JSON.stringify(nested);
+            return { output: [{ type: "text", text: "finished" }] };
+          },
+        }),
+      ],
+    });
+    const opened = await openMemory({ store, tools });
+    await opened.say("Run", call("script", {}), DONE);
+
+    const [outer] = await toolResults(opened);
+    expect(value).toContain("done");
+    expect(value).not.toContain("memory");
+    expect(outer?.isError).toBe(false);
+    expect(outer?.text).toContain("preferences are changed only by people");
+  });
+
+  it("notes that memory was not ready when a tool runs again after a restart", async () => {
     const store = await makeStore({ [TRAVEL]: "current\n" });
     const env = await makeEnvironment("sandbox");
     const storage = new RestartableMemoryStorage();
@@ -410,7 +504,7 @@ describe("availability", () => {
     await second.root.waitForIdle(context);
     const [result] = await toolResults(second);
     expect(result?.isError).toBe(false);
-    expect(result?.text).toContain("Shared memory was not attached");
+    expect(result?.text).toContain("Shared memory was not ready");
     expect(result?.text).toContain("current\n");
   });
 });
@@ -434,7 +528,7 @@ describe("protected writes", () => {
     await opened.say("Edit", step, DONE);
 
     const [result] = await toolResults(opened);
-    expect(result?.isError).toBe(true);
+    expect(result?.isError).toBe(false);
     expect(result?.text).toContain("preferences are changed only by people");
     await expect(get(store, "preferences/tone.md")).resolves.toBe("brief\n");
     await expect(get(opened.env, `${COPY}/preferences/tone.md`)).resolves.toBe(
@@ -478,7 +572,7 @@ describe("protected writes", () => {
     );
 
     const [result] = await toolResults(opened);
-    expect(result?.isError).toBe(true);
+    expect(result?.isError).toBe(false);
     expect(result?.text).toContain("symbolic links are not allowed");
     await expect(get(store, TRAVEL)).resolves.toBe("base\n");
     await expect(get(store, "topics/linked/key.md")).resolves.toBeUndefined();

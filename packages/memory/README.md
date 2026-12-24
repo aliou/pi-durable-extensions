@@ -1,6 +1,6 @@
 # @aliou/pi-durable-memory
 
-Shared Markdown memory for agents. Each conversation gets a working copy of one shared store as ordinary files. Agents read and edit them with their own file and shell tools. The package synchronizes both sides, reports edits it rejects in the tool result, and puts a stable summary in the prompt. A second extension lets an agent the host defines keep the knowledge accurate.
+Shared Markdown memory for agents. Each conversation gets a working copy of one shared store as ordinary files. Agents read and edit them with their own file and shell tools. The package synchronizes both sides, adds a note to the tool result when an edit is rejected, and puts a stable summary in the prompt. A second extension lets an agent the host defines keep the knowledge accurate.
 
 ## Usage
 
@@ -37,7 +37,7 @@ registry.install(Dreaming);
 await conversation.configure({ extensions: [CodingTools, Memory] }, context);
 ```
 
-An agent that names no extensions gets every installed one, so set the selection on each agent or in the Harness `settings.extensions`. An agent with both memory extensions is misconfigured: its tools are blocked until one is removed. The selection decides what an agent may write, so make it in host code, never from user input.
+An agent that names no extensions gets every installed one, so set the selection on each agent or in the Harness `settings.extensions`. An agent with both memory extensions is misconfigured: memory is not prepared for it until one is removed. The selection decides what an agent may write, so make it in host code, never from user input.
 
 `resolve` may be synchronous or asynchronous. It runs before every model request:
 
@@ -53,7 +53,15 @@ An agent that names no extensions gets every installed one, so set the selection
 
 Returning the same values, even in new objects, changes nothing. When the store, the directory or the id changes, pending edits are published to the old store first, then the conversation moves to a fresh copy and its prompt shows the new directory. Edits never move from one store to another.
 
-If the old copy cannot be published, or `resolve` or the environment fails, the conversation's tool calls are blocked with the reason and local files are kept. The next request tries again. Restore the previous settings if the agent has to correct its files first.
+If the old copy cannot be published, or `resolve` or the environment fails, the change does not happen. A copy that is already attached stays attached and keeps synchronizing with its store, so the agent can correct its files. The next request tries again.
+
+### When memory is not ready
+
+A memory problem never stops a tool or turns its success into a failure. Tools run and return their own result, with a note that gives the reason and says that changes in the memory directory may not have been saved. Every tool result carries the note until memory is ready, because the package cannot tell which commands touched the directory.
+
+Memory is prepared only before a model request, when the environment is available and no tool is running. After a restart, tool calls left over from the interrupted round run without it, and what they write in the memory directory is discarded when the next request prepares a fresh copy.
+
+Errors caught around a tool call are written with `console.error`. Failures to prepare memory also reach the Harness `onReport` callback.
 
 Changing the store does not remove what the conversation already read. Use separate conversations for separate security domains.
 
@@ -123,7 +131,7 @@ An edit that is not allowed is replaced with the stored version. An edit over a 
 
 ## Conflicts
 
-When a file changed on both sides, neither version is overwritten and only that file stops synchronizing. The next tool result becomes an error that starts with:
+When a file changed on both sides, neither version is overwritten and only that file stops synchronizing. The next tool result keeps its output and status and ends with a note:
 
 ```text
 The command succeeded, but memory synchronization failed for topics/travel.md.
@@ -133,7 +141,7 @@ diff -u /home/me/project/.memory/1/.conflicts/topics/travel.md /home/me/project/
 Merge into the working file and save it to retry synchronization.
 ```
 
-The command's own output follows. Saving different content in the working file retries against the version shown in the comparison copy; if the store moved again, the conflict is reported again with the newer version.
+A command that failed on its own says so in the note. An edit made by a nested call is reported on the call the model made. Saving different content in the working file retries against the version shown in the comparison copy; if the store moved again, the conflict is reported again with the newer version.
 
 Conflicts are detected from file content. They cannot reveal that an agent edited a current file based on something it read long ago, so the instructions tell agents to read a file again before each edit.
 
@@ -187,12 +195,11 @@ When the conversation starts, the prompt lists up to 25 topic files to verify: f
 | `unverified` | Last attempt that could not verify the file. An earlier success stays in `checked`; a later success removes this entry. |
 | `inventory` | Content hashes used to find changed files. Maintained by the extension; the agent leaves it out or unchanged. |
 
-An invalid file, a date for a file that was not selected, or a check of a file someone else changed during the run is rejected with the reason, and the stored version is restored. A stored file the extension cannot read is reported to the agent and never overwritten; a person has to repair or delete it. A missing file means no history.
+An invalid file, a date for a file that was not selected, or a check of a file someone else changed during the run is rejected with the reason in a note, and the stored version is restored. A stored file the extension cannot read is reported to the agent and never overwritten; a person has to repair or delete it. A missing file means no history.
 
 An interrupted run keeps the edits that were accepted. Files it did not record stay eligible for the next run.
 
 ## Limits
 
 - Edits are serialized within one controller. Against other writers, such as a person editing the store or a second host, versions are compared immediately before a file is replaced, but a write landing between that check and the rename can be lost. Run one controller per store when that matters.
-- After a restart, tool calls that were waiting to start are blocked until the next model request prepares the memory. A resumed call of a tool with `replay: "safe"` runs before that; its result says that the memory was not attached.
 - A failed write keeps the working file and is retried at the next tool call. If a watcher stops, the failure is reported and the watcher is restarted at the next tool call.

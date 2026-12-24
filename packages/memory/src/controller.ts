@@ -31,8 +31,6 @@ type Preparation = Pick<PromptInput, "conversationId" | "env"> &
 
 type CallTarget = Pick<HookApi, "conversationId" | "taskId">;
 
-type SettledCall = { rejections: Rejection[]; started: number };
-
 export class MemoryController implements AsyncDisposable {
   readonly view: MemoryOptions["view"];
   readonly #resolve: MemoryOptions["resolve"];
@@ -72,33 +70,37 @@ export class MemoryController implements AsyncDisposable {
     { conversationId, taskId }: CallTarget,
     context: Context,
   ): Promise<void> {
-    this.#requireOpen();
     const copy = this.#bindings.get(conversationId)?.copy;
-    const reason = this.#unready.get(conversationId);
-    if (copy?.mode !== mode || reason !== undefined) {
+    if (copy?.mode !== mode) {
       throw new Error(
-        `Shared memory is not ready: ${reason ?? "it is prepared again before the next model request"}`,
+        this.unreadyReason(conversationId) ??
+          "the conversation is attached with the other memory extension",
       );
     }
     await this.#track(copy.checkpoint(context));
     copy.journal.startCall(taskId, conversationId);
   }
 
-  async settleCall(
-    { conversationId, taskId }: CallTarget,
-    context: Context,
-  ): Promise<SettledCall | undefined> {
+  async settleCall({ taskId }: CallTarget, context: Context): Promise<number> {
     const copy = [...this.#copies.values()].find(({ journal }) =>
       journal.hasCall(taskId),
     );
-    if (copy === undefined) return undefined;
+    if (copy === undefined) return 0;
     await this.#track(copy.checkpoint(context));
-    const started = copy.journal.finishCall(taskId);
-    return { rejections: copy.journal.take(conversationId), started };
+    return copy.journal.finishCall(taskId);
   }
 
-  isBound(conversationId: ConversationId): boolean {
-    return this.#bindings.has(conversationId);
+  takeRejections(conversationId: ConversationId): Rejection[] {
+    const binding = this.#bindings.get(conversationId);
+    return binding?.copy.journal.take(conversationId) ?? [];
+  }
+
+  unreadyReason(conversationId: ConversationId): string | undefined {
+    const reason = this.#unready.get(conversationId);
+    if (reason !== undefined || this.#bindings.has(conversationId)) {
+      return reason;
+    }
+    return "it is prepared before the next model request";
   }
 
   async release(

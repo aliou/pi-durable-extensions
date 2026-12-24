@@ -1,5 +1,7 @@
 import {
+  type ConversationId,
   hook,
+  type ToolDiagnostic,
   type ToolExecutionResult,
   ToolTask,
 } from "@earendil-works/pi-durable";
@@ -7,76 +9,91 @@ import type { MemoryController } from "./controller";
 import type { Rejection } from "./sync/journal";
 import type { MemoryMode } from "./types";
 
+const REJECTED_CODE = "memory_sync_failed";
+const UNREADY_CODE = "memory_not_ready";
+
 export function createMemoryHooks(memory: MemoryController, mode: MemoryMode) {
   return hook(ToolTask, {
     beforeTool: async (_call, api, context) => {
-      await memory.startCall(mode, api, context);
+      try {
+        await memory.startCall(mode, api, context);
+      } catch (error) {
+        logFailure(api.conversationId, error);
+      }
       return undefined;
     },
-    afterTool: async (_call, result, api, context) => {
-      const settled = await memory.settleCall(api, context);
-      if (settled === undefined) {
-        const unsynchronized =
-          !memory.isBound(api.conversationId) && result.isError !== true;
-        return unsynchronized ? detachedResult(result) : undefined;
+    afterTool: async (call, result, api, context) => {
+      const { conversationId } = api;
+      let started = 0;
+      let failure: string | undefined;
+      try {
+        started = await memory.settleCall(api, context);
+      } catch (error) {
+        logFailure(conversationId, error);
+        failure = messageOf(error);
       }
-      const { rejections, started } = settled;
-      if (rejections.length === 0) return undefined;
-      return rejectedResult(result, rejections, started);
+      if (call.parent !== undefined) return undefined;
+      const notes = memory
+        .takeRejections(conversationId)
+        .map((rejection) => rejectionNote(result, rejection, started));
+      const reason = failure ?? memory.unreadyReason(conversationId);
+      if (reason !== undefined) notes.push(unreadyNote(reason));
+      return withNotes(result, notes);
     },
   });
 }
 
-function detachedResult(result: ToolExecutionResult): ToolExecutionResult {
-  const text =
-    "Shared memory was not attached when this command finished. Files it read in the memory directory may be outdated, and changes it made there are not shared. Read those files again before relying on them. Other command effects are unchanged.";
+function logFailure(conversationId: ConversationId, error: unknown): void {
+  console.error(
+    `Shared memory is unavailable to a tool call in conversation ${conversationId}: ${messageOf(error)}`,
+  );
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function withNotes(
+  result: ToolExecutionResult,
+  notes: readonly ToolDiagnostic[],
+): ToolExecutionResult | undefined {
+  const diagnostics = result.diagnostics ?? [];
+  const added = notes.filter(
+    ({ message }) => !diagnostics.some((known) => known.message === message),
+  );
+  if (added.length === 0) return undefined;
+  return { ...result, diagnostics: [...diagnostics, ...added] };
+}
+
+function unreadyNote(reason: string): ToolDiagnostic {
   return {
-    ...result,
-    output: [{ type: "text", text: `${text}\n\n` }, ...(result.output ?? [])],
-    diagnostics: [
-      ...(result.diagnostics ?? []),
-      { severity: "warn", code: "memory_detached", message: text },
-    ],
+    severity: "warn",
+    code: UNREADY_CODE,
+    message: `Shared memory was not ready for this command: ${reason}. If the command changed files in the memory directory, those changes may not have been saved. Read those files again before relying on them. Other command effects are unchanged.`,
   };
 }
 
-function rejectedResult(
+function rejectionNote(
   result: ToolExecutionResult,
-  rejections: readonly Rejection[],
+  rejection: Rejection,
   started: number,
-): ToolExecutionResult {
+): ToolDiagnostic {
   const outcome =
     result.isError === true
       ? "The command failed, and memory synchronization also failed"
       : "The command succeeded, but memory synchronization failed";
-  const blocks = rejections.map((rejection) => {
-    const timing =
-      rejection.sequence <= started ? " before this command ran" : "";
-    const [consequence, ...advice] = rejection.lines;
-    const lines = [
-      `${outcome} for ${rejection.path}${timing}.`,
-      `${consequence} Other command effects are unchanged. Do not rerun it.`,
-      ...advice,
-    ];
-    if (rejection.shared) {
-      lines.push(
-        "Several conversations use this directory, so the edit may come from another one.",
-      );
-    }
-    return lines.join("\n");
-  });
-  const text = blocks.join("\n\n");
-  return {
-    ...result,
-    isError: true,
-    output: [{ type: "text", text: `${text}\n\n` }, ...(result.output ?? [])],
-    diagnostics: [
-      ...(result.diagnostics ?? []),
-      ...rejections.map(({ path, summary }) => ({
-        severity: "error" as const,
-        code: "memory_sync_failed",
-        message: `Memory synchronization failed for ${path}: ${summary}`,
-      })),
-    ],
-  };
+  const timing =
+    rejection.sequence <= started ? " before this command ran" : "";
+  const [consequence, ...advice] = rejection.lines;
+  const lines = [
+    `${outcome} for ${rejection.path}${timing}.`,
+    `${consequence} Other command effects are unchanged. Do not rerun it.`,
+    ...advice,
+  ];
+  if (rejection.shared) {
+    lines.push(
+      "Several conversations use this directory, so the edit may come from another one.",
+    );
+  }
+  return { severity: "warn", code: REJECTED_CODE, message: lines.join("\n") };
 }

@@ -158,7 +158,7 @@ describe("file events", () => {
     await copy.checkpoint(context);
 
     const [rejection] = takeRejections();
-    expect(rejection?.summary).toContain("too many files");
+    expect(rejection?.lines.join()).toContain("too many files");
     expect(store.listeners.size).toBe(1);
     await expect(get(env, `${COPY}/topics/late.md`)).resolves.toBe("late");
   });
@@ -521,7 +521,7 @@ describe("permissions", () => {
     await expect(get(store, "elsewhere/travel.md")).resolves.toBe("secret");
     await expect(get(env, LOCAL)).resolves.toBe("mine");
     const [rejection] = takeRejections();
-    expect(rejection?.summary).toContain("symbolic link");
+    expect(rejection?.lines.join()).toContain("symbolic link");
   });
 });
 

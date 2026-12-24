@@ -319,7 +319,7 @@ describe("live settings", () => {
     expect(briefingOf(opened.requests.at(-1))).toContain("second index");
   });
 
-  it("blocks tools and keeps local edits when the old copy cannot be flushed", async () => {
+  it("keeps tools running and local edits in place when the old copy cannot be flushed", async () => {
     const { first, second, settings, opened } = await openMovable();
     await opened.say("One", DONE);
     first.failWrites = /travel\.md$/;
@@ -327,11 +327,11 @@ describe("live settings", () => {
     settings.store = second;
     await opened.say("Two", bash("echo ran > effect.txt"), DONE);
 
-    const [blocked] = await toolResults(opened);
-    expect(blocked?.isError).toBe(true);
-    expect(blocked?.text).toContain("Shared memory is not ready");
-    expect(blocked?.text).toContain("topics/travel.md: disk unavailable");
-    await expect(get(opened.env, "effect.txt")).resolves.toBeUndefined();
+    const [noted] = await toolResults(opened);
+    expect(noted?.isError).toBe(false);
+    expect(noted?.text).toContain("Shared memory was not ready");
+    expect(noted?.text).toContain("topics/travel.md: disk unavailable");
+    await expect(get(opened.env, "effect.txt")).resolves.toBe("ran\n");
     await expect(get(opened.env, `${COPY}/${TRAVEL}`)).resolves.toBe(
       "pending\n",
     );
@@ -344,7 +344,7 @@ describe("live settings", () => {
     await expect(files(second)).resolves.toEqual(["MEMORY.md"]);
   });
 
-  it("blocks tools while the settings cannot be resolved", async () => {
+  it("keeps using the attached copy while the settings cannot be resolved", async () => {
     const store = await makeStore({ [TRAVEL]: "one\n" });
     let available = true;
     const opened = await openMemory({
@@ -360,10 +360,11 @@ describe("live settings", () => {
     available = true;
     await opened.say("Three", bash("echo three"), DONE);
 
-    const [blocked, resumed] = await toolResults(opened);
-    expect(blocked?.text).toContain("settings unavailable");
+    const [noted, resumed] = await toolResults(opened);
+    expect(noted?.isError).toBe(false);
+    expect(noted?.text).toContain("settings unavailable");
     expect(resumed).toEqual({ isError: false, text: "three\n" });
-    await expect(get(store, TRAVEL)).resolves.toBe("one\n");
+    await expect(get(store, TRAVEL)).resolves.toBe("two\n");
   });
 });
 

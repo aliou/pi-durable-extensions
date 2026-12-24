@@ -170,7 +170,7 @@ describe("a maintenance run", () => {
         unverified: {},
       }),
     );
-    expect(saved.isError).toBe(false);
+    expect(saved).toEqual({ isError: false, text: "" });
     await first.opened.close();
     const second = await openDream(store);
 
@@ -246,7 +246,7 @@ describe("state", () => {
     const { opened, cutoff } = await openDream(store);
     const result = await run(opened, save(state(cutoff)));
 
-    expect(result.isError).toBe(true);
+    expect(result.isError).toBe(false);
     expect(result.text).toContain(error);
     await expect(get(store, STATE)).resolves.toBe(before);
     await expect(get(opened.env, `${COPY}/${STATE}`)).resolves.toBe(before);
@@ -270,7 +270,7 @@ describe("state", () => {
       save({ lastRun: cutoff, checked, unverified }),
     );
 
-    expect(kept.isError).toBe(false);
+    expect(kept).toEqual({ isError: false, text: "" });
     await expect(stored(store)).resolves.toMatchObject({ checked, unverified });
   });
 
@@ -300,7 +300,7 @@ describe("state", () => {
       unverified: {},
     };
     const stale = await run(opened, save(state));
-    expect(stale.isError).toBe(true);
+    expect(stale.isError).toBe(false);
     expect(stale.text).toContain(
       "topics/soil.md was changed by someone else during this run",
     );
@@ -310,7 +310,7 @@ describe("state", () => {
     const reread = await run(opened, bash(`cat ${COPY}/topics/soil.md`));
     expect(reread.text).toBe("soil, edited\n");
     const saved = await run(opened, save(state));
-    expect(saved.isError).toBe(false);
+    expect(saved).toEqual({ isError: false, text: "" });
     const { inventory } = await stored(store);
     expect(inventory?.["topics/soil.md"]).toBe(sha("soil, edited\n"));
   });
@@ -330,7 +330,7 @@ describe("state", () => {
       ),
     );
 
-    expect(result.isError).toBe(false);
+    expect(result).toEqual({ isError: false, text: "" });
     const { inventory } = await stored(store);
     expect(inventory?.["topics/roses.md"]).toBe(
       sha("roses bloom in June [almanac]\n"),
@@ -355,11 +355,11 @@ describe("removals", () => {
       opened,
       bash(`rm ${COPY}/topics/b.md ${COPY}/topics/c.md`),
     );
-    expect(removed.isError).toBe(false);
+    expect(removed).toEqual({ isError: false, text: "" });
     await expect(files(store)).resolves.toEqual(["topics/d.md"]);
     const over = await run(opened, bash(`rm ${COPY}/topics/d.md`));
 
-    expect(over.isError).toBe(true);
+    expect(over.isError).toBe(false);
     expect(over.text).toContain("removal budget");
     await expect(get(store, "topics/d.md")).resolves.toBe("topics/d.md");
     await expect(get(opened.env, `${COPY}/topics/d.md`)).resolves.toBe(
@@ -380,7 +380,8 @@ describe("removals", () => {
       const { opened } = await openDream(store);
       const result = await run(opened, bash(`rm ${COPY}/${path}`));
 
-      expect(result.isError).toBe(true);
+      expect(result.isError).toBe(false);
+      expect(result.text).toContain(`synchronization failed for ${path}`);
       await expect(get(store, path)).resolves.toBe(before);
     },
   );

@@ -3,7 +3,6 @@ import type { ConversationId, TaskId } from "@earendil-works/pi-durable";
 export type Rejection = {
   sequence: number;
   path: string;
-  summary: string;
   lines: string[];
   shared: boolean;
 };
@@ -55,7 +54,7 @@ export class RejectionJournal {
     }
   }
 
-  add(path: string, summary: string, lines: string[]): void {
+  add(path: string, lines: string[]): void {
     this.#sequence += 1;
     const running = [...this.#calls.values()].map(
       ({ conversationId }) => conversationId,
@@ -69,7 +68,6 @@ export class RejectionJournal {
     this.#entries.push({
       sequence: this.#sequence,
       path,
-      summary,
       lines,
       shared: audience.size > 1,
       audience,

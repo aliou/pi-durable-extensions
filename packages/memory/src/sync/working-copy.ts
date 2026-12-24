@@ -312,7 +312,7 @@ export class WorkingCopy {
     const message = error instanceof Error ? error.message : String(error);
     if (this.#watchFailure === message) return;
     this.#watchFailure = message;
-    this.journal.add(ROOT, message, [
+    this.journal.add(ROOT, [
       `Watching for changes stopped: ${message}.`,
       "Files are compared at every command until watching resumes.",
     ]);
@@ -531,17 +531,14 @@ export class WorkingCopy {
   }
 
   #reject(path: string, reason: string, consequence: string): void {
-    this.journal.add(path, reason, [
-      `The edit was rejected: ${reason}.`,
-      consequence,
-    ]);
+    this.journal.add(path, [`The edit was rejected: ${reason}.`, consequence]);
   }
 
   #fail(path: string, error: unknown): void {
     const message = error instanceof Error ? error.message : String(error);
     if (this.#failures.get(path) === message) return;
     this.#failures.set(path, message);
-    this.journal.add(path, message, [
+    this.journal.add(path, [
       `Synchronization could not finish: ${message}.`,
       "Working files are preserved and synchronization is retried automatically.",
     ]);
@@ -567,7 +564,7 @@ export class WorkingCopy {
       conflict,
       this.#context,
     );
-    this.journal.add(path, lines.slice(-2).join(" "), lines);
+    this.journal.add(path, lines);
   }
 
   async #settlePath(
