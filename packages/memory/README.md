@@ -101,9 +101,9 @@ Closing the Harness does not close the memory. With scoped disposal, declare the
 await env.cleanup(context);
 ```
 
-`close` waits for running setup and synchronization, publishes pending edits, stops all watchers and deletes the working copies. It rejects when a write failed or an edit is still unpublished, such as an unresolved conflict. Those files stay in place, so you can correct them and call `close` again. Calling it again after success does nothing.
+`close` waits for running setup and synchronization, publishes pending edits, stops all watchers and deletes the working copies. It rejects when a write failed or an edit is still unpublished, such as an unresolved conflict. Those files stay in place and keep synchronizing, so you can correct them and call `close` again. Calling it again after success does nothing.
 
-To drop one conversation while the Harness keeps running, call `memory.release(conversationId, context)` when it is idle. A shared copy stays until its last conversation is released. Nothing is needed between turns: a finished answer does not end a conversation.
+To drop one conversation while the Harness keeps running, call `memory.release(conversationId, context)` when it is idle. A shared copy stays until its last conversation is released. `release` fails like `close` when an edit is unpublished, and the copy stays attached. Nothing is needed between turns: a finished answer does not end a conversation.
 
 Keep environments and stores usable until the memory is released or closed. The package never cleans them up.
 

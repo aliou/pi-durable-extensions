@@ -114,8 +114,10 @@ export class WorkingCopy {
       await this.#checkpoint();
       this.#requireSettled();
       this.#ready = false;
-    } finally {
-      this.#watching = this.#ready;
+    } catch (error) {
+      this.#watching = true;
+      await this.#checkpoint();
+      throw error;
     }
   }
 
@@ -167,6 +169,7 @@ export class WorkingCopy {
   }
 
   async #stopWatching(): Promise<void> {
+    await this.#rewatching;
     for (const [tree, watcher] of this.#watchers) {
       await watcher.stop(this.#context);
       this.#watchers.delete(tree);

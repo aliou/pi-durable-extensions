@@ -423,7 +423,7 @@ describe("shutdown", () => {
     await expect(memory.close(context)).rejects.toThrow(
       "topics/b.md: disk unavailable; topics/travel.md: conflicts with the stored version",
     );
-    expect([env.listeners.size, store.listeners.size]).toEqual([0, 0]);
+    expect([env.listeners.size, store.listeners.size]).toEqual([1, 1]);
     await expect(get(env, `${COPY}/${TRAVEL}`)).resolves.toBe("mine");
 
     store.failWrites = undefined;
@@ -433,6 +433,25 @@ describe("shutdown", () => {
     await expect(get(store, "topics/b.md")).resolves.toBe("mine");
     await expect(files(env)).resolves.toEqual([]);
     expect(copy.unsettledPaths()).toEqual([]);
+    expect([env.listeners.size, store.listeners.size]).toEqual([0, 0]);
+  });
+
+  it("keeps receiving store changes after a release fails on a conflict", async () => {
+    const store = await makeStore({ [TRAVEL]: "base", "topics/b.md": "base" });
+    const { env, memory, conversationId } = await attachCopy(store);
+    await put(env, { [`${COPY}/${TRAVEL}`]: "mine" });
+    await put(store, { [TRAVEL]: "theirs" });
+    await expect(memory.release(conversationId, context)).rejects.toThrow(
+      "topics/travel.md: conflicts with the stored version",
+    );
+    expect([env.listeners.size, store.listeners.size]).toEqual([1, 1]);
+
+    await put(store, { "topics/b.md": "changed later" });
+    store.changed("topics/b.md");
+    await expect
+      .poll(() => get(env, `${COPY}/topics/b.md`))
+      .toBe("changed later");
+    await expect(get(env, `${COPY}/${TRAVEL}`)).resolves.toBe("mine");
   });
 
   it("leaves no watcher behind when setup fails, and allows another attempt", async () => {
