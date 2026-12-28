@@ -252,6 +252,35 @@ describe("session title", () => {
     }
   });
 
+  it("uses custom instructions from the resolver", async () => {
+    const opened = await openHarness(
+      [
+        fauxAssistantMessage("Source answer"),
+        (request) => {
+          const system = request.messages[0];
+          expect(JSON.stringify(system)).toContain(
+            "Name the failed connection",
+          );
+          return titleCall("Custom title");
+        },
+      ],
+      {
+        resolveConfiguration: () => ({
+          instructions: "Name the failed connection. Call set_title once.",
+        }),
+      },
+    );
+    try {
+      await submit(opened);
+      await idle(opened);
+      await expect(state(opened)).resolves.toMatchObject({
+        title: "Custom title",
+      });
+    } finally {
+      await opened.harness.close(context);
+    }
+  });
+
   it("does not generate a title when the run ends by terminating", async () => {
     const opened = await openHarness(
       [

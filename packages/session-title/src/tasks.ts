@@ -19,7 +19,11 @@ import { SessionTitleDoc } from "./state";
 import { SetTitleTool } from "./tool";
 
 const COMPLETED = { status: "completed", result: null } as const;
-type GenerateInput = { prompt: string; model: ModelRef | null };
+type GenerateInput = {
+  prompt: string;
+  model: ModelRef | null;
+  instructions: string | null;
+};
 type GenerateState = { phase: "run" };
 type GenerateRuntime = TaskRuntime<GenerateInput, GenerateState, null, object>;
 
@@ -50,7 +54,7 @@ async function namingConversation(
       extensions: [{ name: SESSION_TITLE_EXTENSION_NAME }],
       tools: [SetTitleTool],
       modelTools: [SetTitleTool],
-      instructions: SESSION_TITLE_SYSTEM_PROMPT,
+      instructions: input.instructions ?? SESSION_TITLE_SYSTEM_PROMPT,
       maxTurns: 1,
     });
     id = child.id;
@@ -134,14 +138,18 @@ export function createSessionTitleTasks(
     phases: {
       launch: async (task, runtime, context) => {
         await runtime.commit(async (tx) => {
-          const { model } = await resolveOptions(
+          const { model, instructions } = await resolveOptions(
             { conversationId: runtime.conversationId, tx },
             context,
           );
           const state = await tx.doc(SessionTitleDoc, runtime.conversationId);
           state.activeTaskId = await tx.createTask(
             GenerateTitleTask,
-            { prompt: task.input.prompt, model: model ?? null },
+            {
+              prompt: task.input.prompt,
+              model: model ?? null,
+              instructions: instructions ?? null,
+            },
             {
               ownership: { kind: "conversation" },
               conversationId: runtime.conversationId,

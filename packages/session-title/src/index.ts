@@ -48,7 +48,7 @@ async function hasPriorAnswer(api: HookApi, first: EntryId, context: Context) {
   return false;
 }
 
-export type SessionTitleOptions = { model?: ModelRef };
+export type SessionTitleOptions = { model?: ModelRef; instructions?: string };
 
 export type SessionTitleOptionsResolver = (
   input: { conversationId: ConversationId; tx: Tx },
