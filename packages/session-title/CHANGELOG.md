@@ -1,5 +1,11 @@
 # @aliou/pi-durable-session-title
 
+## 0.4.0
+
+### Minor Changes
+
+- c05db74: The session title configuration resolver now accepts optional `instructions` for the naming conversation, defaulting to the extension's built-in instructions.
+
 ## 0.3.0
 
 No changes in this release.
