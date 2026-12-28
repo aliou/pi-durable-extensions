@@ -25,7 +25,7 @@ registry.install(
 
 A host can change its configuration source between conversations without reinstalling the extension. The resolved model is captured in the generation input, so a title keeps its original model through retries and recovery, including a restart with different options after admission.
 
-The resolver may also supply `instructions` for the naming conversation. Without them, it uses the extension's default instructions, which tell the naming agent to call `set_title` exactly once with a concise title. Custom instructions are captured in the generation input like the model and keep their value through retries and recovery.
+The resolver may also supply `instructions` for the naming conversation. Without them, it uses the extension's default instructions, which tell the naming agent to call `set_title` exactly once with a concise title. Instructions that resolve to an empty or blank string fail the admission with a failed launch outcome and write nothing. Custom instructions are captured in the generation input like the model and keep their value through retries and recovery.
 
 If the resolver throws, the admission fails and writes nothing: no document, no active task, no naming conversation. Recovery resolves the configuration again.
 

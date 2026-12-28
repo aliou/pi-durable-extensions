@@ -142,6 +142,15 @@ export function createSessionTitleTasks(
             { conversationId: runtime.conversationId, tx },
             context,
           );
+          if (instructions !== undefined && instructions.trim() === "") {
+            return {
+              status: "terminal",
+              outcome: {
+                status: "failed",
+                error: { message: "The naming instructions must not be empty" },
+              },
+            };
+          }
           const state = await tx.doc(SessionTitleDoc, runtime.conversationId);
           state.activeTaskId = await tx.createTask(
             GenerateTitleTask,

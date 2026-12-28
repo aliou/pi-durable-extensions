@@ -281,6 +281,35 @@ describe("session title", () => {
     }
   });
 
+  it("admits nothing when the resolver returns blank instructions", async () => {
+    const opened = await openHarness([], {
+      resolveConfiguration: () => ({ instructions: "   " }),
+    });
+    try {
+      await launch(opened);
+      await idle(opened);
+
+      await expect(state(opened)).resolves.toBeUndefined();
+      await expect(tasks(opened)).resolves.toHaveLength(0);
+      const launches = await opened.storage.scanTasks(
+        { kind: "session-title.launch" },
+        100,
+        undefined,
+        context,
+      );
+      expect(launches.items).toHaveLength(1);
+      expect(launches.items[0]?.state).toMatchObject({
+        status: "terminal",
+        outcome: {
+          status: "failed",
+          error: { message: "The naming instructions must not be empty" },
+        },
+      });
+    } finally {
+      await opened.harness.close(context);
+    }
+  });
+
   it("does not generate a title when the run ends by terminating", async () => {
     const opened = await openHarness(
       [
