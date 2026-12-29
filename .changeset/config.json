@@ -7,6 +7,7 @@
     [
       "@aliou/pi-durable-artifacts",
       "@aliou/pi-durable-ask-user",
+      "@aliou/pi-durable-cad",
       "@aliou/pi-durable-inherited-instructions",
       "@aliou/pi-durable-run-report",
       "@aliou/pi-durable-session-title"

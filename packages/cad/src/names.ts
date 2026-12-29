@@ -1,0 +1,15 @@
+export const CAD_EXTENSION_NAME = "cad";
+export const CAD_JOB_TASK_NAME = "cad.job";
+export const CAD_PREPARE_TASK_NAME = "cad.prepare";
+export const CAD_DESIGNS_KIND = "cad.designs";
+export const CAD_JOBS_KIND = "cad.jobs";
+export const CAD_REVISION_KIND = "cad.revision";
+export const CAD_BRIEF_KIND = "cad.brief";
+export const CAD_REPORT_KIND = "cad.report";
+export const CAD_BUILD_TOOL_NAME = "cad_build";
+export const CAD_REVIEW_TOOL_NAME = "cad_review";
+export const CAD_SUBMIT_REVISION_TOOL_NAME = "cad_submit_revision";
+export const CAD_SUBMIT_REVIEW_TOOL_NAME = "cad_submit_review";
+export const CAD_EXAMINE_TOOL_NAME = "cad_examine";
+export const CAD_READ_TOOL_NAME = "cad_read";
+export const CAD_JOB_KEY_MEMO = "cad.job-key";
