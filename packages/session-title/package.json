@@ -30,7 +30,8 @@
     "build": "tsdown",
     "check": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "prepack": "pnpm build"
+    "prepack": "pnpm build",
+    "prepare": "pnpm build"
   },
   "dependencies": {
     "@earendil-works/chord": "^1.10.0",
