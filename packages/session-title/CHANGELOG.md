@@ -1,5 +1,11 @@
 # @aliou/pi-durable-session-title
 
+## 0.4.1
+
+### Patch Changes
+
+- 99ba75f: Instructions that resolve to an empty or blank string now fail the admission with a failed launch outcome instead of being passed to the naming conversation.
+
 ## 0.4.0
 
 ### Minor Changes
